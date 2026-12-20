@@ -49,3 +49,12 @@ This document records every significant technical choice made while building Sna
 ## ADR-008: Unicode NFC Normalization
 - **Decision:** Apply `unicodedata.normalize("NFC", text)` to all OCR outputs by default.
 - **Rationale:** Ensures Vietnamese diacritics are always single precomposed code points (e.g. `ệ` = U+1EC7) rather than decomposed combining sequences (e.g. `e` + U+0302 + U+0323), preventing broken rendering, search mismatches, and broken copy-paste across apps.
+
+## ADR-009: Benchmark-Selected Default Pipeline (`ppocr_vi`)
+- **Decision:** Set `ppocr_vi` (PP-OCRv5 DBNet ONNX detector + 926-char `PP-OCRv5-vi-rec` ONNX recognizer) as the default OCR pipeline.
+- **Measured CPU Benchmark (44 screenshots, Ryzen 7 7735HS):**
+  - `ppocr_vi`: **0.05% CER, 0.52% WER, p50 84.3 ms, p95 141.1 ms** (0.00% CER on Vietnamese light/dark, English, mixed, tables, code, low-contrast, math, video frames).
+  - `tesseract_vie_eng` (baseline): 1.45% CER, 6.76% WER, p50 1178.0 ms, p95 1618.2 ms.
+  - `tesseract_vie`: 1.47% CER, 7.41% WER, p50 968.5 ms, p95 1435.0 ms.
+  - `vietocr`: 3.38% CER, 10.66% WER, p50 777.7 ms, p95 1125.7 ms (kept as selectable alternative engine).
+  - `winrt` (OS-native `en-GB` pack): 15.50% CER overall (0.35% on English), p50 11.4 ms (kept as Fast Mode).
