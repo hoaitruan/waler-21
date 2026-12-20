@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "models": {
+    "ppocrv5_det": {
+      "group": "det",
+      "required": true,
+      "version": "PP-OCRv5-mobile-det-onnx",
+      "license": "Apache-2.0",
+      "description": "PP-OCRv5 mobile DBNet text-line detector (ONNX)",
+      "files": [
+        {
+          "path": "det/ppocrv5_det.onnx",
+          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_det.onnx",
+          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+          "size": 4826518
+        }
+      ]
+    },
+    "ppocrv5_vi_rec": {
+      "group": "ppocr_vi",
+      "required": true,
+      "version": "PP-OCRv5-mobile-rec-vi-synth-v1",
+      "license": "Apache-2.0",
+      "description": "PP-OCRv5 mobile recognizer widened to 926 chars (all 134 Vietnamese accented letters + Latin/English)",
+      "files": [
+        {
+          "path": "ppocr_vi/ppocrv5_vi_rec.onnx",
+          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_vi_rec.onnx",
+          "sha256": "7b024adc9b764447ed81704bf845c84ceb493bdf69b2f0053af2d29c184b84a3",
+          "size": 8068048
+        },
+        {
+          "path": "ppocr_vi/vi_dict.txt",
+          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/vi_dict.txt",
+          "sha256": "0081e7f08724242c40ca7be750260c158c2431a120db5f7e1bdff8a5afaba76d",
+          "size": 2976
+        }
+      ]
+    },
+    "vietocr_vgg_transformer": {
+      "group": "vietocr",
+      "required": true,
+      "version": "vgg_transformer-onnx-v1",
+      "license": "Apache-2.0",
+      "description": "VietOCR vgg_transformer exported to ONNX Runtime (trained on 10M Vietnamese images)",
+      "files": [
+        {
+          "path": "vietocr/encoder.onnx",
+          "url": "https://huggingface.co/lawrnsfeng/vietocr-onnx/resolve/main/encoder.onnx",
+          "sha256": "57c94c49853fc3585a9e13fa71c802abb31d1c85110283a243ea70ececb5a3a1",
+          "size": 113876992
+        },
+        {
+          "path": "vietocr/decoder.onnx",
+          "url": "https://huggingface.co/lawrnsfeng/vietocr-onnx/resolve/main/decoder.onnx",
+          "sha256": "b9aca187df2f8686338dd886b41000fabf85f28a8996a159959d865c6c8185df",
+          "size": 40276413
+        },
+        {
+          "path": "vietocr/vocab.json",
+          "url": "https://huggingface.co/lawrnsfeng/vietocr-onnx/resolve/main/vocab.json",
+          "sha256": "b4ec9437ef82d952a65c101ea7ec6748a7168777c2d84cdb6a1bba7540bd163d",
+          "size": 457
+        }
+      ]
+    },
+    "tesseract_tessdata": {
+      "group": "tessdata",
+      "required": false,
+      "version": "tessdata_best-4.1.0",
+      "license": "Apache-2.0",
+      "description": "Tesseract Vietnamese and English best traineddata for offline portable fallback",
+      "files": [
+        {
+          "path": "tessdata/vie.traineddata",
+          "url": "https://github.com/tesseract-ocr/tessdata_best/raw/main/vie.traineddata",
+          "sha256": "b6b49293d95d0b6dbd8780174627e82c75be957b6f4ed9862155540d6b00bb45",
+          "size": 12435550
+        },
+        {
+          "path": "tessdata/eng.traineddata",
+          "url": "https://github.com/tesseract-ocr/tessdata_best/raw/main/eng.traineddata",
+          "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
+          "size": 15400601
+        }
+      ]
+    },
+    "math_latex_onnx": {
+      "group": "math",
+      "required": false,
+      "version": "rapid-latex-ocr-onnx-v1",
+      "license": "MIT",
+      "description": "Optional ONNX LaTeX formula recognizer (pix2tex / RapidLaTeXOCR)",
+      "files": [
+        {
+          "path": "math/image_resizer.onnx",
+          "url": "https://huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx/resolve/main/image_resizer.onnx",
+          "sha256": "PENDING_VERIFY",
+          "size": 15000000
+        },
+        {
+          "path": "math/encoder.onnx",
+          "url": "https://huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx/resolve/main/encoder.onnx",
+          "sha256": "PENDING_VERIFY",
+          "size": 78000000
+        },
+        {
+          "path": "math/decoder.onnx",
+          "url": "https://huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx/resolve/main/decoder.onnx",
+          "sha256": "PENDING_VERIFY",
+          "size": 86000000
+        },
+        {
+          "path": "math/tokenizer.json",
+          "url": "https://huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx/resolve/main/tokenizer.json",
+          "sha256": "PENDING_VERIFY",
+          "size": 500000
+        }
+      ]
+    }
+  }
+}

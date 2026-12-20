@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "snaptext"
+version = "0.1.0"
+description = "Portable, offline-first screen-to-text (OCR) tool with best-in-class Vietnamese diacritic accuracy"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.26.4,<2.3",
+    "pillow>=10.4.0",
+    "opencv-python-headless>=4.10.0.84",
+    "onnxruntime>=1.19.2",
+    "pyclipper>=1.3.0.post5",
+    "shapely>=2.0.6",
+    "mss>=9.0.2",
+    "PySide6-Essentials>=6.7.3",
+    "zxing-cpp>=2.2.0",
+    "httpx>=0.27.2",
+    "winrt-runtime>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=3.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.1.0; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.3",
+    "ruff>=0.7.0",
+]
+bench = [
+    "jiwer>=3.0.4",
+]
+gpu-cuda = [
+    "onnxruntime-gpu>=1.19.2",
+]
+gpu-dml = [
+    "onnxruntime-directml>=1.19.2",
+]
+
+[project.scripts]
+snaptext = "snaptext.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/snaptext"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
