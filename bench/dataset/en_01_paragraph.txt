@@ -1,0 +1,2 @@
+SnapText captures any region of your screen and copies recognized
+text directly to the clipboard in under one second on CPU.

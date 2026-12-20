@@ -1,0 +1,1 @@
+{"hotkey": "PrintScreen", "normalize_nfc": true}

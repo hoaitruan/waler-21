@@ -1,0 +1,2 @@
+Chế độ Capture Mode: Text, Join Lines, Table Markdown, Code, QR.
+Phím tắt mặc định: PrintScreen (có thể đổi trong Settings).

@@ -1,0 +1,2 @@
+Chào team Engineering, mình đã đẩy bản release v1.2 lên GitHub.
+Mọi người review Pull Request #42 trước 17:00 hôm nay nhé!

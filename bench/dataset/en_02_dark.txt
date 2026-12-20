@@ -1,0 +1,2 @@
+Warning: Rebuilding offline requires both wheelhouse and models.
+Run scripts/doctor.ps1 to verify checksums and dependencies.

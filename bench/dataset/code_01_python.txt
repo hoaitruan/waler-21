@@ -1,0 +1,2 @@
+def chuan_hoa(text: str) -> str:
+    return unicodedata.normalize('NFC', text)

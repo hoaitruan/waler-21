@@ -1,0 +1,2 @@
+ONNX Runtime supports CPUExecutionProvider and CUDAExecutionProvider.
+Latency target: p95 < 1000 ms for a standard paragraph.

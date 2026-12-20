@@ -1,0 +1,1 @@
+Secondary caption text rendered at reduced opacity on slate.

@@ -1,0 +1,266 @@
+[
+  {
+    "id": "vi_light_01_arial",
+    "category": "vi_light",
+    "image": "vi_light_01_arial.png",
+    "truth": "vi_light_01_arial.txt"
+  },
+  {
+    "id": "vi_light_02_times",
+    "category": "vi_light",
+    "image": "vi_light_02_times.png",
+    "truth": "vi_light_02_times.txt"
+  },
+  {
+    "id": "vi_light_03_tahoma",
+    "category": "vi_light",
+    "image": "vi_light_03_tahoma.png",
+    "truth": "vi_light_03_tahoma.txt"
+  },
+  {
+    "id": "vi_light_04_calibri",
+    "category": "vi_light",
+    "image": "vi_light_04_calibri.png",
+    "truth": "vi_light_04_calibri.txt"
+  },
+  {
+    "id": "vi_light_05_segoe",
+    "category": "vi_light",
+    "image": "vi_light_05_segoe.png",
+    "truth": "vi_light_05_segoe.txt"
+  },
+  {
+    "id": "vi_light_06_verdana",
+    "category": "vi_light",
+    "image": "vi_light_06_verdana.png",
+    "truth": "vi_light_06_verdana.txt"
+  },
+  {
+    "id": "vi_light_07_cambria",
+    "category": "vi_light",
+    "image": "vi_light_07_cambria.png",
+    "truth": "vi_light_07_cambria.txt"
+  },
+  {
+    "id": "vi_light_08_consolas",
+    "category": "vi_light",
+    "image": "vi_light_08_consolas.png",
+    "truth": "vi_light_08_consolas.txt"
+  },
+  {
+    "id": "vi_dark_01_vscode",
+    "category": "vi_dark",
+    "image": "vi_dark_01_vscode.png",
+    "truth": "vi_dark_01_vscode.txt"
+  },
+  {
+    "id": "vi_dark_02_discord",
+    "category": "vi_dark",
+    "image": "vi_dark_02_discord.png",
+    "truth": "vi_dark_02_discord.txt"
+  },
+  {
+    "id": "vi_dark_03_browser",
+    "category": "vi_dark",
+    "image": "vi_dark_03_browser.png",
+    "truth": "vi_dark_03_browser.txt"
+  },
+  {
+    "id": "vi_dark_04_terminal",
+    "category": "vi_dark",
+    "image": "vi_dark_04_terminal.png",
+    "truth": "vi_dark_04_terminal.txt"
+  },
+  {
+    "id": "vi_dark_05_amber",
+    "category": "vi_dark",
+    "image": "vi_dark_05_amber.png",
+    "truth": "vi_dark_05_amber.txt"
+  },
+  {
+    "id": "vi_dark_06_serif",
+    "category": "vi_dark",
+    "image": "vi_dark_06_serif.png",
+    "truth": "vi_dark_06_serif.txt"
+  },
+  {
+    "id": "en_01_paragraph",
+    "category": "english",
+    "image": "en_01_paragraph.png",
+    "truth": "en_01_paragraph.txt"
+  },
+  {
+    "id": "en_02_dark",
+    "category": "english",
+    "image": "en_02_dark.png",
+    "truth": "en_02_dark.txt"
+  },
+  {
+    "id": "en_03_serif",
+    "category": "english",
+    "image": "en_03_serif.png",
+    "truth": "en_03_serif.txt"
+  },
+  {
+    "id": "en_04_ui_dialog",
+    "category": "english",
+    "image": "en_04_ui_dialog.png",
+    "truth": "en_04_ui_dialog.txt"
+  },
+  {
+    "id": "en_05_technical",
+    "category": "english",
+    "image": "en_05_technical.png",
+    "truth": "en_05_technical.txt"
+  },
+  {
+    "id": "mixed_01_tech",
+    "category": "mixed",
+    "image": "mixed_01_tech.png",
+    "truth": "mixed_01_tech.txt"
+  },
+  {
+    "id": "mixed_02_ui",
+    "category": "mixed",
+    "image": "mixed_02_ui.png",
+    "truth": "mixed_02_ui.txt"
+  },
+  {
+    "id": "mixed_03_dark",
+    "category": "mixed",
+    "image": "mixed_03_dark.png",
+    "truth": "mixed_03_dark.txt"
+  },
+  {
+    "id": "mixed_04_invoice",
+    "category": "mixed",
+    "image": "mixed_04_invoice.png",
+    "truth": "mixed_04_invoice.txt"
+  },
+  {
+    "id": "mixed_05_email",
+    "category": "mixed",
+    "image": "mixed_05_email.png",
+    "truth": "mixed_05_email.txt"
+  },
+  {
+    "id": "mixed_06_api",
+    "category": "mixed",
+    "image": "mixed_06_api.png",
+    "truth": "mixed_06_api.txt"
+  },
+  {
+    "id": "tiny_01_vi_light",
+    "category": "tiny_ui",
+    "image": "tiny_01_vi_light.png",
+    "truth": "tiny_01_vi_light.txt"
+  },
+  {
+    "id": "tiny_02_vi_dark",
+    "category": "tiny_ui",
+    "image": "tiny_02_vi_dark.png",
+    "truth": "tiny_02_vi_dark.txt"
+  },
+  {
+    "id": "tiny_03_en_status",
+    "category": "tiny_ui",
+    "image": "tiny_03_en_status.png",
+    "truth": "tiny_03_en_status.txt"
+  },
+  {
+    "id": "tiny_04_mixed_badge",
+    "category": "tiny_ui",
+    "image": "tiny_04_mixed_badge.png",
+    "truth": "tiny_04_mixed_badge.txt"
+  },
+  {
+    "id": "tiny_05_menu",
+    "category": "tiny_ui",
+    "image": "tiny_05_menu.png",
+    "truth": "tiny_05_menu.txt"
+  },
+  {
+    "id": "lowc_01_light_gray",
+    "category": "low_contrast",
+    "image": "lowc_01_light_gray.png",
+    "truth": "lowc_01_light_gray.txt"
+  },
+  {
+    "id": "lowc_02_dark_muted",
+    "category": "low_contrast",
+    "image": "lowc_02_dark_muted.png",
+    "truth": "lowc_02_dark_muted.txt"
+  },
+  {
+    "id": "lowc_03_cream",
+    "category": "low_contrast",
+    "image": "lowc_03_cream.png",
+    "truth": "lowc_03_cream.txt"
+  },
+  {
+    "id": "lowc_04_en_muted",
+    "category": "low_contrast",
+    "image": "lowc_04_en_muted.png",
+    "truth": "lowc_04_en_muted.txt"
+  },
+  {
+    "id": "table_01_vi",
+    "category": "table",
+    "image": "table_01_vi.png",
+    "truth": "table_01_vi.txt"
+  },
+  {
+    "id": "table_02_en",
+    "category": "table",
+    "image": "table_02_en.png",
+    "truth": "table_02_en.txt"
+  },
+  {
+    "id": "table_03_mixed",
+    "category": "table",
+    "image": "table_03_mixed.png",
+    "truth": "table_03_mixed.txt"
+  },
+  {
+    "id": "code_01_python",
+    "category": "code",
+    "image": "code_01_python.png",
+    "truth": "code_01_python.txt"
+  },
+  {
+    "id": "code_02_ts",
+    "category": "code",
+    "image": "code_02_ts.png",
+    "truth": "code_02_ts.txt"
+  },
+  {
+    "id": "code_03_json",
+    "category": "code",
+    "image": "code_03_json.png",
+    "truth": "code_03_json.txt"
+  },
+  {
+    "id": "math_01_quadratic",
+    "category": "math",
+    "image": "math_01_quadratic.png",
+    "truth": "math_01_quadratic.txt"
+  },
+  {
+    "id": "math_02_sum",
+    "category": "math",
+    "image": "math_02_sum.png",
+    "truth": "math_02_sum.txt"
+  },
+  {
+    "id": "video_01_subtitle_vi",
+    "category": "video_frame",
+    "image": "video_01_subtitle_vi.png",
+    "truth": "video_01_subtitle_vi.txt"
+  },
+  {
+    "id": "video_02_noisy_slide",
+    "category": "video_frame",
+    "image": "video_02_noisy_slide.png",
+    "truth": "video_02_noisy_slide.txt"
+  }
+]

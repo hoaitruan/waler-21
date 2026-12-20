@@ -1,0 +1,2 @@
+Endpoint POST /v1/ocr trả về JSON gồm text, confidence và bbox.
+Chuẩn hóa Unicode NFC giúp hiển thị đúng dấu tiếng Việt.

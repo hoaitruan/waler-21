@@ -1,0 +1,2 @@
+const total = items.reduce((a, b) => a + b.price, 0);
+console.log('Total:', total);

@@ -1,0 +1,2 @@
+Lỗi thường gặp: Windows Snipping Tool đang chiếm phím PrintScreen.
+Mở Settings -> Accessibility -> Keyboard để tắt tùy chọn này.

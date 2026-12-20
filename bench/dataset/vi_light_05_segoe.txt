@@ -1,0 +1,2 @@
+Hướng dẫn sử dụng công cụ chụp màn hình và chuyển ảnh thành văn bản.
+Nhấn phím Print Screen để khoanh vùng nội dung cần sao chép.

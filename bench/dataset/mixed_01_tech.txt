@@ -1,0 +1,2 @@
+Cài đặt Python 3.12 và chạy lệnh uv sync để tạo virtual environment.
+Toàn bộ models được xác thực bằng SHA-256 checksum.

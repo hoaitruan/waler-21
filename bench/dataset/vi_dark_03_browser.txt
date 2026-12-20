@@ -1,0 +1,2 @@
+Cảnh báo bảo mật: Không chia sẻ khóa API lên kho lưu trữ công khai.
+Hãy sử dụng biến môi trường hoặc tệp cấu hình cục bộ.

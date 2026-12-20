@@ -1,0 +1,3 @@
+Mã SP Tên sản phẩm Giá bán
+SP01 Bàn phím cơ 1.250.000
+SP02 Chuột không dây 650.000

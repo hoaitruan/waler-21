@@ -1,0 +1,2 @@
+Kiểm tra đầy đủ thanh điệu: ma, mà, má, mả, mã, mạ.
+Nguyên âm móc và mũ: ă, â, ê, ô, ơ, ư, đ và chữ hoa Ă Â Ê Ô Ơ Ư Đ.
