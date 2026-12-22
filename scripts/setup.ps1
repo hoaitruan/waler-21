@@ -28,7 +28,7 @@ if (-not $uv) {
 
 # 2. Sync .venv from uv.lock (offline wheelhouse if present or -Offline)
 $Wheelhouse = Join-Path $Root 'wheelhouse'
-$UseWheelhouse = $Offline -or (Test-Path $Wheelhouse -PathType Container -and (Get-ChildItem $Wheelhouse -Filter '*.whl' -ErrorAction SilentlyContinue).Count -gt 0)
+$UseWheelhouse = $Offline -or ((Test-Path $Wheelhouse -PathType Container) -and (Get-ChildItem $Wheelhouse -Filter '*.whl' -ErrorAction SilentlyContinue).Count -gt 0)
 
 if ($UseWheelhouse) {
     Write-Host "Creating .venv from uv.lock using offline wheelhouse..." -ForegroundColor Green
