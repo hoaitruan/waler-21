@@ -39,7 +39,7 @@
     },
     "vietocr_vgg_transformer": {
       "group": "vietocr",
-      "required": true,
+      "required": false,
       "version": "vgg_transformer-onnx-v1",
       "license": "Apache-2.0",
       "description": "VietOCR vgg_transformer exported to ONNX Runtime (trained on 10M Vietnamese images)",

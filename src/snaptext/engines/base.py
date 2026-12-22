@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import gc
 from abc import ABC, abstractmethod
-from typing import Callable
-
-from PIL import Image
+from typing import TYPE_CHECKING, Callable
 
 from snaptext.core.models import CaptureMode, OCROptions, OCRResult
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 
 class OCREngine(ABC):
@@ -67,3 +69,4 @@ class EngineRegistry:
         for eng in self._instances.values():
             eng.unload()
         self._instances.clear()
+        gc.collect()

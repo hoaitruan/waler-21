@@ -58,10 +58,10 @@ def capture_virtual_desktop() -> tuple[Image.Image, PhysicalBounds]:
 
 
 def _pil_to_qpixmap(img: Image.Image) -> QPixmap:
-    rgb = img.convert("RGB")
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
     data = rgb.tobytes("raw", "RGB")
     qimg = QImage(data, rgb.width, rgb.height, rgb.width * 3, QImage.Format.Format_RGB888)
-    return QPixmap.fromImage(qimg.copy())
+    return QPixmap.fromImage(qimg)
 
 
 class SelectionOverlay(QWidget):
@@ -127,9 +127,17 @@ class SelectionOverlay(QWidget):
             return CaptureMode.JOIN
         return self._default_mode
 
+    def _release_frozen_buffers(self) -> None:
+        """Free full-desktop PIL & QPixmap buffers (50-100+ MB) as soon as overlay hides."""
+        self._frozen_pil = None
+        self._frozen_pixmap = None
+        self._bounds = None
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.RightButton:
+            self._dragging = False
             self.hide()
+            self._release_frozen_buffers()
             self.cancelled.emit()
             return
         if event.button() == Qt.MouseButton.LeftButton:
@@ -152,30 +160,34 @@ class SelectionOverlay(QWidget):
         mode = self._mode_from_modifiers(event.modifiers())
         self.hide()
 
-        if rect.width() < 6 or rect.height() < 6 or self._frozen_pil is None:
+        frozen = self._frozen_pil
+        w_geom = self.geometry()
+        self._release_frozen_buffers()
+
+        if rect.width() < 6 or rect.height() < 6 or frozen is None:
             self.cancelled.emit()
             return
 
         # Map widget-local coordinates to physical pixels on the frozen mss capture
-        w_geom = self.geometry()
-        scale_x = self._frozen_pil.width / max(1, w_geom.width())
-        scale_y = self._frozen_pil.height / max(1, w_geom.height())
+        scale_x = frozen.width / max(1, w_geom.width())
+        scale_y = frozen.height / max(1, w_geom.height())
         x1 = max(0, int(round(rect.left() * scale_x)))
         y1 = max(0, int(round(rect.top() * scale_y)))
-        x2 = min(self._frozen_pil.width, int(round((rect.left() + rect.width()) * scale_x)))
-        y2 = min(self._frozen_pil.height, int(round((rect.top() + rect.height()) * scale_y)))
+        x2 = min(frozen.width, int(round((rect.left() + rect.width()) * scale_x)))
+        y2 = min(frozen.height, int(round((rect.top() + rect.height()) * scale_y)))
 
         if x2 - x1 < 4 or y2 - y1 < 4:
             self.cancelled.emit()
             return
 
-        crop = self._frozen_pil.crop((x1, y1, x2, y2))
+        crop = frozen.crop((x1, y1, x2, y2))
         self.region_selected.emit(crop, mode)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
             self._dragging = False
             self.hide()
+            self._release_frozen_buffers()
             self.cancelled.emit()
             return
         super().keyPressEvent(event)

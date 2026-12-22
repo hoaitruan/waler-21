@@ -25,6 +25,10 @@ class _OCRJob:
     save_history: bool = True
 
 
+_WARMUP_SENTINEL = "_WARMUP_"
+_STOP_SENTINEL = None
+
+
 class OCRWorker:
     """Dedicated background thread that keeps ONNX models warm and runs OCR off the UI thread."""
 
@@ -33,9 +37,10 @@ class OCRWorker:
         self.config_manager = config_manager
         self.registry: EngineRegistry = build_default_registry(config, config_manager)
         self.history = HistoryStore(config_manager.history_db_path, limit=config.history_limit)
-        self._queue: queue.Queue[_OCRJob | None] = queue.Queue()
+        self._queue: queue.Queue[_OCRJob | str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._started = threading.Event()
+        self._is_warm = False
 
     def start(self, *, warmup_default: bool = True) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -51,13 +56,20 @@ class OCRWorker:
 
     def stop(self) -> None:
         if self._thread is not None and self._thread.is_alive():
-            self._queue.put(None)
+            self._queue.put(_STOP_SENTINEL)
             self._thread.join(timeout=3.0)
         self.registry.unload_all()
+        self._is_warm = False
+
+    def prepare(self) -> None:
+        """Asynchronously re-warm the default engine (e.g. while user drags selection box)."""
+        if not self._is_warm and self._thread is not None and self._thread.is_alive():
+            self._queue.put(_WARMUP_SENTINEL)
 
     def reload_config(self, new_config: AppConfig) -> None:
         self.config = new_config
         self.registry.unload_all()
+        self._is_warm = False
         self.registry = build_default_registry(new_config, self.config_manager)
         self.history.limit = max(1, new_config.history_limit)
 
@@ -98,23 +110,46 @@ class OCRWorker:
                 return "math_latex"
         return self.config.default_engine
 
+    def _warmup_default_safe(self) -> None:
+        try:
+            eng = self.registry.get(self.config.default_engine)
+            ok, _ = eng.is_available()
+            if ok:
+                eng.warmup()
+                self._is_warm = True
+        except Exception:
+            pass
+
     def _run_loop(self, warmup_default: bool) -> None:
         if warmup_default:
-            try:
-                eng = self.registry.get(self.config.default_engine)
-                ok, _ = eng.is_available()
-                if ok:
-                    eng.warmup()
-            except Exception:
-                pass
+            self._warmup_default_safe()
         self._started.set()
 
         while True:
-            job = self._queue.get()
-            if job is None:
+            idle_timeout = (
+                float(self.config.idle_unload_sec)
+                if (self._is_warm and self.config.idle_unload_sec > 0)
+                else None
+            )
+            try:
+                job = self._queue.get(timeout=idle_timeout)
+            except queue.Empty:
+                # Auto-unload models when idle in tray to minimize background RAM
+                if self._queue.empty() and self._is_warm:
+                    self.registry.unload_all()
+                    self._is_warm = False
+                continue
+
+            if job is _STOP_SENTINEL:
                 break
+            if job == _WARMUP_SENTINEL:
+                if not self._is_warm:
+                    self._warmup_default_safe()
+                continue
+            assert isinstance(job, _OCRJob)
             try:
                 result = self._execute_with_fallback(job.image, job.engine_name, job.options)
+                self._is_warm = True
                 if job.save_history and result.text.strip():
                     self.history.add(
                         text=result.text,

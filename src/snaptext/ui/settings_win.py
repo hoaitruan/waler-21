@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
 )
 
@@ -93,6 +94,13 @@ class SettingsWindow(QDialog):
         self._gpu.setChecked(config.use_gpu)
         form.addRow("", self._gpu)
 
+        self._idle_unload = QSpinBox()
+        self._idle_unload.setRange(0, 3600)
+        self._idle_unload.setSingleStep(60)
+        self._idle_unload.setSuffix(" s (0 = keep warm)")
+        self._idle_unload.setValue(config.idle_unload_sec)
+        form.addRow("Auto-unload idle models:", self._idle_unload)
+
         self._low_conf = QDoubleSpinBox()
         self._low_conf.setRange(0.1, 0.99)
         self._low_conf.setSingleStep(0.05)
@@ -146,6 +154,7 @@ class SettingsWindow(QDialog):
             show_toast=self._config.show_toast,
             toast_duration_ms=self._config.toast_duration_ms,
             history_limit=self._config.history_limit,
+            idle_unload_sec=int(self._idle_unload.value()),
             tesseract_cmd=self._config.tesseract_cmd,
             tesseract_lang=self._config.tesseract_lang,
             autostart=self._autostart.isChecked(),

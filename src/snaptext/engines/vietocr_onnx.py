@@ -10,6 +10,8 @@ import numpy as np
 import onnxruntime as ort
 from PIL import Image
 
+from typing import Callable
+
 from snaptext.core.model_manager import ModelManager
 from snaptext.core.models import BBox, CaptureMode, OCRLine, OCROptions, OCRResult
 from snaptext.core.normalize import assemble_text, normalize_unicode
@@ -54,7 +56,7 @@ class VietOCROnnxEngine(OCREngine):
         model_manager: ModelManager,
         *,
         use_gpu: bool = True,
-        shared_detector: DBNetDetector | None = None,
+        shared_detector: DBNetDetector | Callable[[], DBNetDetector] | None = None,
     ) -> None:
         self.model_manager = model_manager
         self.use_gpu = use_gpu
@@ -62,7 +64,8 @@ class VietOCROnnxEngine(OCREngine):
         self.enc_path = model_manager.resolve_file("vietocr/encoder.onnx")
         self.dec_path = model_manager.resolve_file("vietocr/decoder.onnx")
         self.vocab_path = model_manager.resolve_file("vietocr/vocab.json")
-        self._detector = shared_detector
+        self._detector_factory = shared_detector if callable(shared_detector) else None
+        self._detector = None if callable(shared_detector) else shared_detector
         self._enc_sess: ort.InferenceSession | None = None
         self._dec_sess: ort.InferenceSession | None = None
         self._enc_in: str = "img"
@@ -82,7 +85,10 @@ class VietOCROnnxEngine(OCREngine):
 
     def warmup(self) -> None:
         if self._detector is None:
-            self._detector = DBNetDetector(self.det_path, use_gpu=self.use_gpu)
+            if self._detector_factory is not None:
+                self._detector = self._detector_factory()
+            else:
+                self._detector = DBNetDetector(self.det_path, use_gpu=self.use_gpu)
         self._detector.warmup()
         if self._enc_sess is None:
             self._enc_sess = make_ort_session(self.enc_path, use_gpu=self.use_gpu)

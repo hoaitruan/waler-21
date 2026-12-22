@@ -6,7 +6,8 @@
 param(
     [switch]$Offline,
     [switch]$SkipModels,
-    [switch]$WithMath
+    [switch]$WithMath,
+    [switch]$Dev
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,12 +31,14 @@ if (-not $uv) {
 $Wheelhouse = Join-Path $Root 'wheelhouse'
 $UseWheelhouse = $Offline -or ((Test-Path $Wheelhouse -PathType Container) -and (Get-ChildItem $Wheelhouse -Filter '*.whl' -ErrorAction SilentlyContinue).Count -gt 0)
 
+$ExtraArgs = if ($Dev) { @('--extra', 'dev', '--extra', 'bench') } else { @('--no-dev') }
+
 if ($UseWheelhouse) {
     Write-Host "Creating .venv from uv.lock using offline wheelhouse..." -ForegroundColor Green
-    uv sync --python 3.12 --locked --offline --find-links $Wheelhouse --extra dev --extra bench
+    uv sync --python 3.12 --locked --offline --find-links $Wheelhouse @ExtraArgs
 } else {
-    Write-Host "Creating .venv from uv.lock..." -ForegroundColor Green
-    uv sync --python 3.12 --locked --extra dev --extra bench
+    Write-Host "Creating .venv from uv.lock (lean runtime profile)..." -ForegroundColor Green
+    uv sync --python 3.12 --locked @ExtraArgs
 }
 
 $Py = Join-Path $Root '.venv\Scripts\python.exe'
@@ -56,8 +59,11 @@ if (-not $SkipModels) {
     }
 }
 
-# 4. Run doctor & self-test
+# 4. Run doctor & optional unit tests
 & (Join-Path $PSScriptRoot 'doctor.ps1')
-Write-Host "Running unit tests..." -ForegroundColor Green
-& (Join-Path $Root '.venv\Scripts\pytest.exe') -q
+$PytestExe = Join-Path $Root '.venv\Scripts\pytest.exe'
+if (Test-Path $PytestExe) {
+    Write-Host "Running unit tests..." -ForegroundColor Green
+    & $PytestExe -q
+}
 Write-Host "SnapText setup complete! Launch with: .\.venv\Scripts\snaptext.exe" -ForegroundColor Cyan

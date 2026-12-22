@@ -10,7 +10,6 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 import pyclipper
-from shapely.geometry import Polygon
 
 from snaptext.core.models import BBox
 
@@ -39,12 +38,21 @@ def select_ort_providers(*, use_gpu: bool = True) -> list[str]:
 def make_ort_session(model_path: Path, *, use_gpu: bool = True) -> ort.InferenceSession:
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    opts.add_session_config_entry("session.inter_op.allow_spinning", "0")
     cpu_count = os.cpu_count() or 4
-    opts.intra_op_num_threads = max(1, min(cpu_count // 2, 8))
+    opts.intra_op_num_threads = max(1, min(cpu_count // 2, 6))
     opts.inter_op_num_threads = 1
     opts.log_severity_level = 3
     providers = select_ort_providers(use_gpu=use_gpu)
     return ort.InferenceSession(str(model_path), sess_options=opts, providers=providers)
+
+
+def make_ort_run_options() -> ort.RunOptions:
+    """Return RunOptions that shrink CPU BFCArena memory after each inference call."""
+    ro = ort.RunOptions()
+    ro.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+    return ro
 
 
 class DBNetDetector:
@@ -70,15 +78,18 @@ class DBNetDetector:
         self.box_thresh = box_thresh
         self.unclip_ratio = unclip_ratio
         self._session: ort.InferenceSession | None = None
+        self._run_opts: ort.RunOptions | None = None
         self._input_name: str = "x"
 
     def warmup(self) -> None:
         if self._session is None:
             self._session = make_ort_session(self.model_path, use_gpu=self.use_gpu)
+            self._run_opts = make_ort_run_options()
             self._input_name = self._session.get_inputs()[0].name
 
     def unload(self) -> None:
         self._session = None
+        self._run_opts = None
 
     def detect(self, bgr: np.ndarray) -> list[DetectedBox]:
         """Detect text-line boxes and return cropped BGR line images."""
@@ -102,7 +113,7 @@ class DBNetDetector:
         inp = (inp - self.MEAN) / self.STD
         inp = inp.transpose(2, 0, 1)[None, :, :, :].astype(np.float32)
 
-        pred = self._session.run(None, {self._input_name: inp})[0]
+        pred = self._session.run(None, {self._input_name: inp}, run_options=self._run_opts)[0]
         prob_map = pred[0, 0]
         bitmap = (prob_map > self.thresh).astype(np.uint8)
 
@@ -182,10 +193,12 @@ class DBNetDetector:
 
     @staticmethod
     def _unclip(box: np.ndarray, ratio: float) -> np.ndarray | None:
-        poly = Polygon(box)
-        if poly.area <= 0 or poly.length <= 0:
+        pts = box.astype(np.float32)
+        area = float(cv2.contourArea(pts))
+        length = float(cv2.arcLength(pts, True))
+        if area <= 0.0 or length <= 0.0:
             return None
-        distance = poly.area * ratio / poly.length
+        distance = area * ratio / length
         offset = pyclipper.PyclipperOffset()
         offset.AddPath(box.astype(np.int32).tolist(), pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
         expanded = offset.Execute(distance)

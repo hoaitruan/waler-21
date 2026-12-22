@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$To,
     [switch]$SkipWheelhouse,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$Dev
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,8 @@ if (-not $SkipWheelhouse) {
         New-Item -ItemType Directory -Path $Wheelhouse -Force | Out-Null
         Write-Host "Exporting locked Python wheels to ./wheelhouse for offline rebuild..." -ForegroundColor Green
         $ReqTmp = Join-Path $env:TEMP 'snaptext-requirements.txt'
-        uv export --locked --no-hashes --extra dev --extra bench -o $ReqTmp
+        $ExportArgs = if ($Dev) { @('--extra', 'dev', '--extra', 'bench') } else { @('--no-dev') }
+        uv export --locked --no-hashes @ExportArgs -o $ReqTmp
         $Pip = Join-Path $Root '.venv\Scripts\pip.exe'
         if (-not (Test-Path $Pip)) {
             uv pip install pip

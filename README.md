@@ -43,7 +43,9 @@ Reproduce anytime with:
 ## Features
 
 - **Multi-monitor & HiDPI aware:** Freezes all monitors via `mss` before dimming, so video frames and hover menus stay still. Tested for 100%, 125%, 150%, and 200% scaling.
-- **Warm background worker:** Preloads ONNX Runtime models in a background thread (`p95 = 141 ms`). Uses GPU automatically when available, never requires it.
+- **Ultra-lightweight & Warm-on-Demand:**
+  - **12.3 MB total required models** (`ppocrv5_det` 4.6 MB + `ppocrv5_vi_rec` 7.7 MB); heavier optional engines (`vietocr`, `tesseract`, `math_latex`) download only on demand.
+  - **Lazy engine loading & pre-warm while dragging:** Starts in the system tray without loading unused OCR backends; pre-warms ONNX models in a background thread the moment you press `PrintScreen` (while you drag the selection box) and auto-unloads after 5 minutes of idle to minimize background RAM, while shrinking ONNX Runtime CPU memory arenas and immediately releasing full-desktop capture buffers.
 - **Pluggable OCR engines (`src/snaptext/engines/`):**
   - `ppocr_vi` (Default): PP-OCRv5 DBNet ONNX detector + 926-char Vietnamese+Latin ONNX recognizer (Apache-2.0).
   - `vietocr`: PP-OCRv5 DBNet + VietOCR `vgg_transformer` ONNX (Apache-2.0).
@@ -66,7 +68,10 @@ Reproduce anytime with:
 ## Quick Start (Windows 11)
 
 ```powershell
-# 1. Create .venv from uv.lock, download & SHA-256 verify models, run diagnostics & tests
+git clone https://github.com/hoaitruan/snaptext.git
+cd snaptext
+
+# 1. Create lean .venv from uv.lock & download 12.3 MB required ONNX models (pass -Dev for pytest/ruff/bench)
 .\scripts\setup.ps1
 
 # 2. Launch the tray & hotkey app
@@ -80,6 +85,8 @@ Reproduce anytime with:
 .\.venv\Scripts\snaptext.exe ocr path\to\image.png
 .\.venv\Scripts\snaptext.exe ocr path\to\table.png --mode table_md
 .\.venv\Scripts\snaptext.exe verify-models
+.\.venv\Scripts\snaptext.exe download-models vietocr_vgg_transformer
+.\.venv\Scripts\snaptext.exe download-models tesseract_tessdata
 .\.venv\Scripts\snaptext.exe download-models math_latex_onnx
 ```
 

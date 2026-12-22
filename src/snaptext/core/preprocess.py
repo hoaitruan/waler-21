@@ -9,20 +9,21 @@ from PIL import Image
 
 def is_dark_mode(rgb: np.ndarray) -> bool:
     """Estimate whether the image has a dark background with light text."""
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    h, w = gray.shape
-    # Sample border pixels (background is overwhelmingly on the border)
-    border = np.concatenate(
-        [
-            gray[0, :],
-            gray[h - 1, :],
-            gray[:, 0],
-            gray[:, w - 1],
-        ]
+    h, w = rgb.shape[:2]
+    # Compute luminance on border + strided interior without full-frame allocation
+    top = rgb[0, :]
+    bot = rgb[h - 1, :]
+    left = rgb[:, 0]
+    right = rgb[:, w - 1]
+    border_rgb = np.concatenate([top, bot, left, right], axis=0)
+    border_luma = (
+        0.299 * border_rgb[:, 0] + 0.587 * border_rgb[:, 1] + 0.114 * border_rgb[:, 2]
     )
-    bg_med = float(np.median(border))
-    overall_med = float(np.median(gray))
-    return bg_med < 115.0 and overall_med < 125.0
+    step_y = max(1, h // 64)
+    step_x = max(1, w // 64)
+    sample = rgb[::step_y, ::step_x]
+    sample_luma = 0.299 * sample[:, :, 0] + 0.587 * sample[:, :, 1] + 0.114 * sample[:, :, 2]
+    return float(np.median(border_luma)) < 115.0 and float(np.median(sample_luma)) < 125.0
 
 
 def estimate_skew_angle(gray: np.ndarray) -> float:
@@ -72,8 +73,8 @@ def _rotate_bound(rgb: np.ndarray, angle_deg: float) -> np.ndarray:
     )
 
 
-def preprocess_image(
-    image: Image.Image,
+def preprocess_image_array(
+    rgb: np.ndarray,
     *,
     invert_dark: bool = True,
     upscale_small: bool = True,
@@ -81,12 +82,8 @@ def preprocess_image(
     denoise: bool = True,
     deskew: bool = True,
     add_border: bool = True,
-) -> tuple[Image.Image, list[str]]:
-    """Analyze image characteristics and apply only the preprocessing steps needed.
-
-    Returns (processed_pil_rgb, list_of_step_names).
-    """
-    rgb = np.array(image.convert("RGB"))
+) -> tuple[np.ndarray, list[str]]:
+    """Analyze RGB uint8 array and apply only the preprocessing steps needed."""
     steps: list[str] = []
     h, w = rgb.shape[:2]
 
@@ -126,7 +123,8 @@ def preprocess_image(
     # 4. Gentle denoise only when background has actual grain/compression noise (Immerkaer sigma)
     if denoise and h >= 20 and w >= 20:
         kernel = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float32)
-        conv = cv2.filter2D(gray.astype(np.float32), -1, kernel)
+        sub_gray = gray[::2, ::2] if (h > 120 and w > 120) else gray
+        conv = cv2.filter2D(sub_gray.astype(np.float32), -1, kernel)
         noise_sigma = float(np.median(np.abs(conv))) * 1.4826 / 6.0
         if noise_sigma > 3.5:
             rgb = cv2.bilateralFilter(rgb, d=5, sigmaColor=35, sigmaSpace=35)
@@ -149,4 +147,31 @@ def preprocess_image(
         )
         steps.append("pad_12px")
 
-    return Image.fromarray(rgb, mode="RGB"), steps
+    return rgb, steps
+
+
+def preprocess_image(
+    image: Image.Image,
+    *,
+    invert_dark: bool = True,
+    upscale_small: bool = True,
+    enhance_contrast: bool = True,
+    denoise: bool = True,
+    deskew: bool = True,
+    add_border: bool = True,
+) -> tuple[Image.Image, list[str]]:
+    """Analyze image characteristics and apply only the preprocessing steps needed.
+
+    Returns (processed_pil_rgb, list_of_step_names).
+    """
+    src = image if image.mode == "RGB" else image.convert("RGB")
+    rgb_out, steps = preprocess_image_array(
+        np.asarray(src),
+        invert_dark=invert_dark,
+        upscale_small=upscale_small,
+        enhance_contrast=enhance_contrast,
+        denoise=denoise,
+        deskew=deskew,
+        add_border=add_border,
+    )
+    return Image.fromarray(rgb_out, mode="RGB"), steps

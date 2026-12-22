@@ -46,6 +46,7 @@ class AppConfig:
     show_toast: bool = True
     toast_duration_ms: int = 3500
     history_limit: int = 200
+    idle_unload_sec: int = 300
     tesseract_cmd: str = ""
     tesseract_lang: str = "vie"
     autostart: bool = False

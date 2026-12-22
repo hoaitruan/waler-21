@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import time
+import urllib.error
+import urllib.request
 
-import httpx
 from PIL import Image
 
 from snaptext.config import AppConfig, ConfigManager
@@ -80,11 +82,20 @@ class CloudVisionLLMEngine(OCREngine):
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "User-Agent": "SnapText/0.1",
         }
-        with httpx.Client(timeout=self.config.cloud_llm.timeout_sec) as client:
-            resp = client.post(url, json=payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.config.cloud_llm.timeout_sec) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise RuntimeError(f"Cloud LLM HTTP {exc.code}: {detail}") from exc
 
         raw_text = str(data["choices"][0]["message"]["content"]).strip()
         text = normalize_unicode(raw_text, nfc=opts.normalize_nfc)

@@ -6,12 +6,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from PIL import Image
-
 from snaptext.config import ConfigManager
 from snaptext.core.model_manager import ModelManager
 from snaptext.core.models import CaptureMode, OCROptions
-from snaptext.engines.factory import build_default_registry
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     mm = ModelManager(root=cm.root)
 
     if args.command == "ocr":
+        from PIL import Image
+
+        from snaptext.engines.factory import build_default_registry
+
         reg = build_default_registry(cfg, cm, mm)
         eng_name = args.engine or cfg.default_engine
         eng = reg.get(eng_name)
@@ -79,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if failed else 0
 
     if args.command == "status":
+        from snaptext.engines.factory import build_default_registry
+
         reg = build_default_registry(cfg, cm, mm)
         print(f"Project root : {cm.root}")
         print(f"Hotkey       : {cfg.hotkey} (fallback: {cfg.fallback_hotkey})")

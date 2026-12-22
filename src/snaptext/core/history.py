@@ -48,9 +48,7 @@ class HistoryStore:
                 )
                 """
             )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_captures_created ON captures(created_at DESC)"
-            )
+            conn.execute("DROP INDEX IF EXISTS idx_captures_created")
 
     def add(
         self,

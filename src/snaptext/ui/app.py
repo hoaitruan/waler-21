@@ -45,9 +45,9 @@ class SnapTextController(QObject):
         self.current_mode = CaptureMode(self.config.default_mode)
 
         self.worker = OCRWorker(self.config, self.cm)
-        self.worker.start(warmup_default=True)
+        self.worker.start(warmup_default=False)
 
-        self.overlay = SelectionOverlay(default_mode=self.current_mode)
+        self._overlay: SelectionOverlay | None = None
         self.toast = PreviewToast()
         self.tray = SnapTextTray(active_mode=self.current_mode)
         self.hotkey_mgr = GlobalHotkeyManager(self.app)
@@ -59,7 +59,6 @@ class SnapTextController(QObject):
         self._settings_win: SettingsWindow | None = None
 
         self._ocr_done.connect(self._handle_ocr_result)
-        self.overlay.region_selected.connect(self._on_region_selected)
         self.toast.review_requested.connect(self.open_review)
         self.hotkey_mgr.triggered.connect(self.start_capture)
 
@@ -82,10 +81,15 @@ class SnapTextController(QObject):
             )
 
     def start_capture(self) -> None:
-        if self.overlay.isVisible():
+        if self._overlay is None:
+            self._overlay = SelectionOverlay(default_mode=self.current_mode)
+            self._overlay.region_selected.connect(self._on_region_selected)
+        if self._overlay.isVisible():
             return
-        self.overlay._default_mode = self.current_mode
-        self.overlay.start_capture()
+        # Pre-warm ONNX models in background while user drags the selection rectangle!
+        self.worker.prepare()
+        self._overlay._default_mode = self.current_mode
+        self._overlay.start_capture()
 
     def _on_mode_changed(self, mode: CaptureMode) -> None:
         self.current_mode = mode

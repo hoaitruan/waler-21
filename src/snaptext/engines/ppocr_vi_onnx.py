@@ -11,12 +11,14 @@ import onnxruntime as ort
 from PIL import Image
 
 from snaptext.core.model_manager import ModelManager
+from typing import Callable
+
 from snaptext.core.models import BBox, CaptureMode, OCRLine, OCROptions, OCRResult
 from snaptext.core.normalize import assemble_text, normalize_unicode
-from snaptext.core.preprocess import preprocess_image
+from snaptext.core.preprocess import preprocess_image_array
 from snaptext.core.table import format_table
 from snaptext.engines.base import OCREngine
-from snaptext.engines.detector_onnx import DBNetDetector, make_ort_session
+from snaptext.engines.detector_onnx import DBNetDetector, make_ort_run_options, make_ort_session
 
 
 class PPOCRViOnnxEngine(OCREngine):
@@ -37,21 +39,24 @@ class PPOCRViOnnxEngine(OCREngine):
 
     REC_HEIGHT = 48
     MAX_REC_WIDTH = 1280
+    BATCH_SIZE = 6
 
     def __init__(
         self,
         model_manager: ModelManager,
         *,
         use_gpu: bool = True,
-        shared_detector: DBNetDetector | None = None,
+        shared_detector: DBNetDetector | Callable[[], DBNetDetector] | None = None,
     ) -> None:
         self.model_manager = model_manager
         self.use_gpu = use_gpu
         self.det_path = model_manager.resolve_file("det/ppocrv5_det.onnx")
         self.rec_path = model_manager.resolve_file("ppocr_vi/ppocrv5_vi_rec.onnx")
         self.dict_path = model_manager.resolve_file("ppocr_vi/vi_dict.txt")
-        self._detector = shared_detector
+        self._detector_factory = shared_detector if callable(shared_detector) else None
+        self._detector = None if callable(shared_detector) else shared_detector
         self._rec_session: ort.InferenceSession | None = None
+        self._run_opts: ort.RunOptions | None = None
         self._rec_input_name: str = "x"
         self._chars: list[str] = []
 
@@ -63,10 +68,14 @@ class PPOCRViOnnxEngine(OCREngine):
 
     def warmup(self) -> None:
         if self._detector is None:
-            self._detector = DBNetDetector(self.det_path, use_gpu=self.use_gpu)
+            if self._detector_factory is not None:
+                self._detector = self._detector_factory()
+            else:
+                self._detector = DBNetDetector(self.det_path, use_gpu=self.use_gpu)
         self._detector.warmup()
         if self._rec_session is None:
             self._rec_session = make_ort_session(self.rec_path, use_gpu=self.use_gpu)
+            self._run_opts = make_ort_run_options()
             self._rec_input_name = self._rec_session.get_inputs()[0].name
             raw_lines = self.dict_path.read_text(encoding="utf-8").splitlines()
             # Class 0 = blank, classes 1..N = vi_dict.txt lines, class N+1 = space
@@ -74,32 +83,13 @@ class PPOCRViOnnxEngine(OCREngine):
 
     def unload(self) -> None:
         self._rec_session = None
+        self._run_opts = None
         if self._detector is not None:
             self._detector.unload()
 
-    def _recognize_crop(self, crop_bgr: np.ndarray) -> tuple[str, float]:
-        assert self._rec_session is not None
-        h, w = crop_bgr.shape[:2]
-        if h == 0 or w == 0:
-            return "", 0.0
-        ratio = w / float(h)
-        resized_w = min(self.MAX_REC_WIDTH, max(16, int(round(self.REC_HEIGHT * ratio))))
-        # Pad width to next multiple of 32 (matching bucketed widths up to 1280)
-        if resized_w <= 320:
-            pad_w = 320
-        elif resized_w <= 640:
-            pad_w = 640
-        else:
-            pad_w = self.MAX_REC_WIDTH
-        resized = cv2.resize(crop_bgr, (resized_w, self.REC_HEIGHT), interpolation=cv2.INTER_CUBIC)
-        canvas = np.zeros((self.REC_HEIGHT, pad_w, 3), dtype=np.float32)
-        canvas[:, :resized_w, :] = (resized.astype(np.float32) / 255.0 - 0.5) / 0.5
-        inp = canvas.transpose(2, 0, 1)[None, :, :, :].astype(np.float32)
-
-        out = self._rec_session.run(None, {self._rec_input_name: inp})[0][0]  # (T, C)
-        indices = np.argmax(out, axis=1)
-        probs = np.max(out, axis=1)
-
+    def _decode_ctc(self, row_logits: np.ndarray) -> tuple[str, float]:
+        indices = np.argmax(row_logits, axis=1)
+        probs = np.max(row_logits, axis=1)
         chars: list[str] = []
         confs: list[float] = []
         prev_idx = 0
@@ -115,6 +105,38 @@ class PPOCRViOnnxEngine(OCREngine):
         conf = float(np.mean(confs)) if confs else 0.0
         return text, conf
 
+    def _recognize_crops(self, crops_bgr: list[np.ndarray]) -> list[tuple[str, float]]:
+        """Recognize line crops grouped into trained width buckets (320 / 640 / 1280) with mini-batching."""
+        assert self._rec_session is not None
+        if not crops_bgr:
+            return []
+
+        results: list[tuple[str, float]] = [("", 0.0)] * len(crops_bgr)
+        buckets: dict[int, list[tuple[int, np.ndarray, int]]] = {320: [], 640: [], self.MAX_REC_WIDTH: []}
+        for idx, crop in enumerate(crops_bgr):
+            h, w = crop.shape[:2]
+            if h <= 0 or w <= 0:
+                continue
+            rw = min(self.MAX_REC_WIDTH, max(16, int(round(self.REC_HEIGHT * (w / float(h))))))
+            pad_w = 320 if rw <= 320 else (640 if rw <= 640 else self.MAX_REC_WIDTH)
+            buckets[pad_w].append((idx, crop, rw))
+
+        for pad_w, items in buckets.items():
+            for start in range(0, len(items), self.BATCH_SIZE):
+                chunk = items[start : start + self.BATCH_SIZE]
+                batch = np.zeros((len(chunk), 3, self.REC_HEIGHT, pad_w), dtype=np.float32)
+                for b_i, (_, crop, rw) in enumerate(chunk):
+                    resized = cv2.resize(crop, (rw, self.REC_HEIGHT), interpolation=cv2.INTER_CUBIC)
+                    norm = (resized.astype(np.float32) / 255.0 - 0.5) / 0.5
+                    batch[b_i, :, :, :rw] = norm.transpose(2, 0, 1)
+
+                outs = self._rec_session.run(
+                    None, {self._rec_input_name: batch}, run_options=self._run_opts
+                )[0]
+                for b_i, (orig_idx, _, _) in enumerate(chunk):
+                    results[orig_idx] = self._decode_ctc(outs[b_i])
+        return results
+
     def recognize(self, image: Image.Image, options: OCROptions | None = None) -> OCRResult:
         opts = options or OCROptions()
         t0 = time.perf_counter()
@@ -122,10 +144,11 @@ class PPOCRViOnnxEngine(OCREngine):
         assert self._detector is not None
 
         steps: list[str] = []
-        work_img = image.convert("RGB")
+        src = image if image.mode == "RGB" else image.convert("RGB")
+        rgb = np.asarray(src)
         if opts.preprocess:
-            work_img, steps = preprocess_image(
-                work_img,
+            rgb, steps = preprocess_image_array(
+                rgb,
                 invert_dark=False,  # Neural detector & rec handle dark mode natively
                 upscale_small=True,
                 enhance_contrast=True,
@@ -134,13 +157,13 @@ class PPOCRViOnnxEngine(OCREngine):
                 add_border=True,
             )
 
-        bgr = cv2.cvtColor(np.array(work_img), cv2.COLOR_RGB2BGR)
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
         boxes = self._detector.detect(bgr)
 
         lines: list[OCRLine] = []
         if not boxes:
             # Fallback for very tight single-line crops where DBNet misses
-            txt, conf = self._recognize_crop(bgr)
+            txt, conf = self._recognize_crops([bgr])[0]
             txt = normalize_unicode(txt, nfc=opts.normalize_nfc)
             if txt:
                 lines.append(
@@ -151,8 +174,8 @@ class PPOCRViOnnxEngine(OCREngine):
                     )
                 )
         else:
-            for det in boxes:
-                txt, conf = self._recognize_crop(det.crop_bgr)
+            decoded = self._recognize_crops([det.crop_bgr for det in boxes])
+            for det, (txt, conf) in zip(boxes, decoded):
                 txt = normalize_unicode(txt, nfc=opts.normalize_nfc)
                 if txt:
                     lines.append(OCRLine(text=txt, confidence=conf, bbox=det.bbox))

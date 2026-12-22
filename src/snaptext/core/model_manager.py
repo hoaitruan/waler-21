@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
-
-import httpx
 
 from snaptext.config import get_project_root
 
@@ -123,40 +122,42 @@ class ModelManager:
         entry = entries[name]
         downloaded: list[Path] = []
 
-        with httpx.Client(follow_redirects=True, timeout=120.0) as client:
-            for spec in entry.files:
-                dest = self.resolve_file(spec.path)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                if dest.exists() and not force:
-                    if not spec.sha256 or spec.sha256 == "PENDING_VERIFY":
-                        downloaded.append(dest)
-                        continue
-                    if sha256_file(dest).lower() == spec.sha256.lower():
-                        downloaded.append(dest)
-                        continue
+        for spec in entry.files:
+            dest = self.resolve_file(spec.path)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists() and not force:
+                if not spec.sha256 or spec.sha256 == "PENDING_VERIFY":
+                    downloaded.append(dest)
+                    continue
+                if sha256_file(dest).lower() == spec.sha256.lower():
+                    downloaded.append(dest)
+                    continue
 
-                tmp = dest.with_suffix(dest.suffix + ".part")
-                with client.stream("GET", spec.url) as resp:
-                    resp.raise_for_status()
-                    total = int(resp.headers.get("content-length", spec.size or 0))
-                    written = 0
-                    with tmp.open("wb") as out:
-                        for chunk in resp.iter_bytes(chunk_size=65536):
-                            out.write(chunk)
-                            written += len(chunk)
-                            if progress_cb:
-                                progress_cb(spec.path, written, total)
+            tmp = dest.with_suffix(dest.suffix + ".part")
+            req = urllib.request.Request(spec.url, headers={"User-Agent": "SnapText/0.1"})
+            with urllib.request.urlopen(req, timeout=120.0) as resp:
+                total = int(resp.headers.get("Content-Length") or spec.size or 0)
+                written = 0
+                with tmp.open("wb") as out:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        written += len(chunk)
+                        if progress_cb:
+                            progress_cb(spec.path, written, total)
 
-                if spec.sha256 and spec.sha256 != "PENDING_VERIFY":
-                    actual = sha256_file(tmp)
-                    if actual.lower() != spec.sha256.lower():
-                        tmp.unlink(missing_ok=True)
-                        raise ValueError(
-                            f"SHA-256 mismatch after downloading {spec.path}: "
-                            f"expected {spec.sha256}, got {actual}"
-                        )
-                tmp.replace(dest)
-                downloaded.append(dest)
+            if spec.sha256 and spec.sha256 != "PENDING_VERIFY":
+                actual = sha256_file(tmp)
+                if actual.lower() != spec.sha256.lower():
+                    tmp.unlink(missing_ok=True)
+                    raise ValueError(
+                        f"SHA-256 mismatch after downloading {spec.path}: "
+                        f"expected {spec.sha256}, got {actual}"
+                    )
+            tmp.replace(dest)
+            downloaded.append(dest)
         return downloaded
 
     def update_manifest_checksums(self) -> dict[str, str]:
