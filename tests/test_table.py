@@ -1,5 +1,5 @@
-from snaptext.core.models import BBox, CaptureMode, OCRLine
-from snaptext.core.table import format_table
+from waler21.core.models import BBox, CaptureMode, OCRLine
+from waler21.core.table import format_table
 
 
 def test_format_table_markdown_and_tsv():

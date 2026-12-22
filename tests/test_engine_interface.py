@@ -2,10 +2,10 @@ import time
 
 from PIL import Image
 
-from snaptext.config import AppConfig, ConfigManager
-from snaptext.core.models import CaptureMode, OCRLine, OCROptions, OCRResult, OCRWord
-from snaptext.engines.base import EngineRegistry, OCREngine
-from snaptext.worker.service import OCRWorker
+from waler21.config import AppConfig, ConfigManager
+from waler21.core.models import CaptureMode, OCRLine, OCROptions, OCRResult, OCRWord
+from waler21.engines.base import EngineRegistry, OCREngine
+from waler21.worker.service import OCRWorker
 
 
 class DummyEngine(OCREngine):

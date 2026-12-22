@@ -1,16 +1,23 @@
 <#
 .SYNOPSIS
-  Remove any SnapText registrations outside the project folder (e.g. Windows autostart).
+  Remove any waler.21 registrations outside the project folder and restore Windows PrintScreen.
 #>
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $RegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if (Test-Path $RegPath) {
-    $item = Get-ItemProperty -Path $RegPath -Name 'SnapText' -ErrorAction SilentlyContinue
-    if ($null -ne $item) {
-        Remove-ItemProperty -Path $RegPath -Name 'SnapText'
-        Write-Host "Removed Windows autostart entry (HKCU Run\SnapText)." -ForegroundColor Green
-    } else {
-        Write-Host "No Windows autostart entry found." -ForegroundColor Gray
+    foreach ($name in @('waler.21', 'SnapText')) {
+        $item = Get-ItemProperty -Path $RegPath -Name $name -ErrorAction SilentlyContinue
+        if ($null -ne $item) {
+            Remove-ItemProperty -Path $RegPath -Name $name -ErrorAction SilentlyContinue
+            Write-Host "Removed Windows autostart entry (HKCU Run\$name)." -ForegroundColor Green
+        }
     }
 }
-Write-Host "SnapText is self-contained; you may now delete this folder if desired." -ForegroundColor Cyan
+
+$KbPath = 'HKCU:\Control Panel\Keyboard'
+if (Test-Path $KbPath) {
+    Set-ItemProperty -Path $KbPath -Name 'PrintScreenKeyForSnippingEnabled' -Type DWord -Value 1 -ErrorAction SilentlyContinue
+    Write-Host "Restored default Windows PrintScreen Snipping Tool binding." -ForegroundColor Green
+}
+
+Write-Host "waler.21 is self-contained; you may now delete this folder if desired." -ForegroundColor Cyan

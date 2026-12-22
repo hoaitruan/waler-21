@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from snaptext.core.model_manager import ModelManager, sha256_file
+from waler21.core.model_manager import ModelManager, sha256_file
 
 
 def test_model_manager_verify_and_checksum_mismatch(tmp_path: Path):

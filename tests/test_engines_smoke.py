@@ -1,8 +1,8 @@
 from PIL import Image, ImageDraw, ImageFont
 import pytest
 
-from snaptext.config import AppConfig, ConfigManager
-from snaptext.engines.factory import build_default_registry
+from waler21.config import AppConfig, ConfigManager
+from waler21.engines.factory import build_default_registry
 
 
 def _render_sample(text: str) -> Image.Image:

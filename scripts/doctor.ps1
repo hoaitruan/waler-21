@@ -7,7 +7,7 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 $env:PYTHONIOENCODING = 'utf-8'
 
-Write-Host "=== SnapText Doctor ($Root) ===" -ForegroundColor Cyan
+Write-Host "=== waler.21 Doctor ($Root) ===" -ForegroundColor Cyan
 
 # 1. Python 3.12
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
@@ -29,12 +29,12 @@ if ($uvCmd) {
 $VenvPy = Join-Path $Root '.venv\Scripts\python.exe'
 if (Test-Path $VenvPy) {
     Write-Host "[OK] .venv exists" -ForegroundColor Green
-    & $VenvPy -m snaptext verify-models
-    & $VenvPy -m snaptext status
+    & $VenvPy -m waler21 verify-models
+    & $VenvPy -m waler21 status
     Write-Host "Checking ONNX Runtime providers..." -ForegroundColor Cyan
     & $VenvPy -c "import onnxruntime as ort; print('  ORT providers:', ort.get_available_providers())"
     Write-Host "Checking hotkey availability..." -ForegroundColor Cyan
-    & $VenvPy -c "from snaptext.config import ConfigManager; from snaptext.ui.hotkey import check_hotkey_available; cfg=ConfigManager().load(); print('  Primary:', cfg.hotkey, '->', check_hotkey_available(cfg.hotkey)); print('  Fallback:', cfg.fallback_hotkey, '->', check_hotkey_available(cfg.fallback_hotkey))"
+    & $VenvPy -c "from waler21.config import ConfigManager; from waler21.ui.hotkey import check_hotkey_available; cfg=ConfigManager().load(); print('  Primary:', cfg.hotkey, '->', check_hotkey_available(cfg.hotkey)); print('  Image  :', cfg.image_hotkey, '->', check_hotkey_available(cfg.image_hotkey)); print('  Fallback:', cfg.fallback_hotkey, '->', check_hotkey_available(cfg.fallback_hotkey))"
 } else {
     Write-Host "[FAIL] .venv missing. Fix: .\scripts\setup.ps1" -ForegroundColor Red
 }

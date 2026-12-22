@@ -1,7 +1,7 @@
 import subprocess
 from pathlib import Path
 
-from snaptext.config import get_project_root
+from waler21.config import get_project_root
 
 
 def test_backup_script_dry_run(tmp_path: Path):
@@ -36,8 +36,10 @@ def test_all_portability_scripts_present():
         "scripts/setup.ps1",
         "scripts/backup.ps1",
         "scripts/rebuild.ps1",
+        "scripts/build_release.ps1",
         "scripts/doctor.ps1",
         "scripts/uninstall.ps1",
+        "waler.21.cmd",
         "scripts/posix/setup.sh",
         "scripts/posix/backup.sh",
         "scripts/posix/rebuild.sh",

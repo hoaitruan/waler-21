@@ -11,10 +11,10 @@ from statistics import mean, median
 import jiwer
 from PIL import Image
 
-from snaptext.config import AppConfig, ConfigManager
-from snaptext.core.models import CaptureMode, OCROptions
-from snaptext.core.normalize import normalize_unicode
-from snaptext.engines.factory import build_default_registry
+from waler21.config import AppConfig, ConfigManager
+from waler21.core.models import CaptureMode, OCROptions
+from waler21.core.normalize import normalize_unicode
+from waler21.engines.factory import build_default_registry
 
 BENCH_DIR = Path(__file__).resolve().parent
 DATASET_DIR = BENCH_DIR / "dataset"

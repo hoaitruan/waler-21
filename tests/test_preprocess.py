@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image
 
-from snaptext.core.preprocess import is_dark_mode, preprocess_image
+from waler21.core.preprocess import is_dark_mode, preprocess_image
 
 
 def test_dark_mode_detection():

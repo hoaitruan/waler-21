@@ -4,36 +4,57 @@
     "ppocrv5_det": {
       "group": "det",
       "required": true,
-      "version": "PP-OCRv5-mobile-det-onnx",
+      "version": "PP-OCRv5-mobile-det-fp16",
       "license": "Apache-2.0",
-      "description": "PP-OCRv5 mobile DBNet text-line detector (ONNX)",
+      "description": "PP-OCRv5 mobile DBNet text-line detector (FP16-compressed ONNX, 2.38 MB)",
       "files": [
         {
-          "path": "det/ppocrv5_det.onnx",
-          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_det.onnx",
-          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
-          "size": 4826518
+          "path": "det/ppocrv5_det_fp16.onnx",
+          "url": "https://github.com/hoaitruan/waler-21/releases/download/v0.2.0/ppocrv5_det_fp16.onnx",
+          "sha256": "c7d5c43005d0f3260c8fe0e1aa0656906d5b2a01bf2a4e2ac3e0c9b2b24ebb07",
+          "size": 2491907
         }
       ]
     },
     "ppocrv5_vi_rec": {
       "group": "ppocr_vi",
       "required": true,
-      "version": "PP-OCRv5-mobile-rec-vi-synth-v1",
+      "version": "PP-OCRv5-mobile-rec-vi-fp16",
       "license": "Apache-2.0",
-      "description": "PP-OCRv5 mobile recognizer widened to 926 chars (all 134 Vietnamese accented letters + Latin/English)",
+      "description": "PP-OCRv5 mobile recognizer (926 chars, all 134 accented Vietnamese letters + English, FP16-compressed ONNX, 3.88 MB)",
       "files": [
         {
-          "path": "ppocr_vi/ppocrv5_vi_rec.onnx",
-          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_vi_rec.onnx",
-          "sha256": "7b024adc9b764447ed81704bf845c84ceb493bdf69b2f0053af2d29c184b84a3",
-          "size": 8068048
+          "path": "ppocr_vi/ppocrv5_vi_rec_fp16.onnx",
+          "url": "https://github.com/hoaitruan/waler-21/releases/download/v0.2.0/ppocrv5_vi_rec_fp16.onnx",
+          "sha256": "c9e83a9f1cd979ec3b57c6898db77417b55b89353aca0fd82565b02a393b8764",
+          "size": 4071117
         },
         {
           "path": "ppocr_vi/vi_dict.txt",
           "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/vi_dict.txt",
           "sha256": "0081e7f08724242c40ca7be750260c158c2431a120db5f7e1bdff8a5afaba76d",
           "size": 2976
+        }
+      ]
+    },
+    "ppocrv5_fp32_full": {
+      "group": "ppocr_vi",
+      "required": false,
+      "version": "PP-OCRv5-mobile-fp32-v1",
+      "license": "Apache-2.0",
+      "description": "Optional uncompressed FP32 PP-OCRv5 detector + Vietnamese recognizer from HuggingFace",
+      "files": [
+        {
+          "path": "det/ppocrv5_det.onnx",
+          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_det.onnx",
+          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+          "size": 4826518
+        },
+        {
+          "path": "ppocr_vi/ppocrv5_vi_rec.onnx",
+          "url": "https://huggingface.co/dekthedev/PP-OCRv5-mobile-rec-vi-synth-RK3588/resolve/main/ppocrv5_vi_rec.onnx",
+          "sha256": "7b024adc9b764447ed81704bf845c84ceb493bdf69b2f0053af2d29c184b84a3",
+          "size": 8068048
         }
       ]
     },

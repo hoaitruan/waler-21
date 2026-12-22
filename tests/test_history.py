@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from snaptext.core.history import HistoryStore
+from waler21.core.history import HistoryStore
 
 
 def test_history_add_search_limit_and_delete(tmp_path: Path):

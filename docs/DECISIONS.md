@@ -1,6 +1,6 @@
-# SnapText — Architecture Decision Records (ADRs)
+# waler.21 — Architecture Decision Records (ADRs)
 
-This document records every significant technical choice made while building SnapText, along with the alternatives considered and the rationale.
+This document records every significant technical choice made while building **waler.21** (formerly SnapText), along with the alternatives considered and the rationale.
 
 ---
 
@@ -28,13 +28,13 @@ This document records every significant technical choice made while building Sna
   - **Fast mode (`winrt`):** `Windows.Media.Ocr` via `winrt-Windows.Media.Ocr` (MIT). Zero model footprint, ~30–60 ms latency, ideal for English or any installed Windows OCR language pack.
   - **Fallback (`tesseract`):** Tesseract 5 (`Apache-2.0`) using local `./models/tessdata/vie.traineddata` and `eng.traineddata` (`tessdata_best` / standard) so language packs are portable and checksummed inside the project folder.
 
-## ADR-004: Global Hotkey Default = `PrintScreen` (`VK_SNAPSHOT`)
-- **Decision:** Use `PrintScreen` (PRTS, Win32 `VK_SNAPSHOT = 0x2C`) as the default global capture hotkey per user preference, with `Ctrl+Shift+T` as a configurable alternative/fallback.
-- **Rationale:** Matches user's muscle memory. On Windows 11, if "Use the Print screen key to open screen capture" is enabled in Windows Accessibility settings, `RegisterHotKey(VK_SNAPSHOT)` may fail with `ERROR_HOTKEY_ALREADY_REGISTERED`; SnapText detects this immediately, falls back cleanly or notifies the user, and `scripts/doctor.ps1` prints the exact toggle to disable it.
+## ADR-004: Full `PrintScreen` Takeover (`VK_SNAPSHOT` + Low-Level Hook)
+- **Decision:** Replace Windows Snipping Tool on `PrintScreen` (`VK_SNAPSHOT = 0x2C`) via `HKCU\Control Panel\Keyboard\PrintScreenKeyForSnippingEnabled = 0` plus an automatic `WH_KEYBOARD_LL` fallback hook (`Shift+PrintScreen` for instant image copy, `Ctrl+PrintScreen` for instant Pin-to-Screen), and provide a localhost UDP IPC trigger (`waler21 trigger`) for Linux Wayland/X11 and macOS global shortcuts.
+- **Rationale:** Works immediately without requiring a Windows reboot or manual Settings navigation, and is cleanly reverted by `scripts/uninstall.ps1`.
 
-## ADR-005: Desktop UI Framework = PySide6 + `mss`
-- **Decision:** Use `PySide6` (Qt 6, LGPLv3) for the dimmed selection overlay, tray icon, preview toast, confidence-highlighted Review window, searchable History window, and Settings dialog; use `mss` (MIT) for multi-monitor physical pixel capture.
-- **Rationale:** Qt 6 natively supports Windows Per-Monitor V2 DPI scaling (100%/125%/150%/200%), negative virtual screen coordinates, translucent frameless windows, and rich text editing for low-confidence word highlighting. Capturing via `mss` before showing the overlay freezes the screen so video frames, hover menus, and animations stay still while dragging.
+## ADR-005: Zero-Qt Native Win32 + Tkinter Desktop UI + `mss`
+- **Decision:** Replaced `PySide6-Essentials` (207.45 MB) with pure native Win32 (`ctypes` `Shell_NotifyIconW`, `TrackPopupMenu`, `CF_DIB` / `CF_UNICODETEXT` clipboard, `SetProcessDpiAwarenessContext` Per-Monitor-V2) and built-in Python `tkinter` for the frozen multi-monitor capture overlay, markup tools (box/highlight), floating Pin-to-Screen windows, toast, review, history, and settings; use `mss` (MIT) for physical pixel capture.
+- **Rationale:** Eliminates 210 MB of Qt DLL bloat from `.venv` and wheelhouse while adding full Snipping Tool / Snipaste capabilities (Copy Image, Save PNG, Pin-to-Screen, Annotations) at ~28 MB cold tray RAM.
 
 ## ADR-006: QR/Barcode & Optional Math-to-LaTeX
 - **Decision:**
@@ -50,8 +50,8 @@ This document records every significant technical choice made while building Sna
 - **Decision:** Apply `unicodedata.normalize("NFC", text)` to all OCR outputs by default.
 - **Rationale:** Ensures Vietnamese diacritics are always single precomposed code points (e.g. `ệ` = U+1EC7) rather than decomposed combining sequences (e.g. `e` + U+0302 + U+0323), preventing broken rendering, search mismatches, and broken copy-paste across apps.
 
-## ADR-009: Benchmark-Selected Default Pipeline (`ppocr_vi`)
-- **Decision:** Set `ppocr_vi` (PP-OCRv5 DBNet ONNX detector + 926-char `PP-OCRv5-vi-rec` ONNX recognizer) as the default OCR pipeline.
+## ADR-009: Benchmark-Selected Default Pipeline (`ppocr_vi` FP16, 6.26 MB)
+- **Decision:** Set FP16-compressed `ppocr_vi` (`ppocrv5_det_fp16.onnx` 2.38 MB + `ppocrv5_vi_rec_fp16.onnx` 3.88 MB = **6.26 MB total**) as the default OCR pipeline after benchmarking both dynamic INT8 (`1.78% CER` — rejected due to diacritic loss) and FP16 storage compression (`0.05% CER, 0.52% WER` — identical accuracy to FP32 at half the model size).
 - **Measured CPU Benchmark (44 screenshots, Ryzen 7 7735HS):**
   - `ppocr_vi`: **0.05% CER, 0.52% WER, p50 84.3 ms, p95 141.1 ms** (0.00% CER on Vietnamese light/dark, English, mixed, tables, code, low-contrast, math, video frames).
   - `tesseract_vie_eng` (baseline): 1.45% CER, 6.76% WER, p50 1178.0 ms, p95 1618.2 ms.

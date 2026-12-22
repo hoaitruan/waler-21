@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 
-Write-Host "=== SnapText Portable Backup ===" -ForegroundColor Cyan
+Write-Host "=== waler.21 Portable Backup ===" -ForegroundColor Cyan
 Write-Host "Source      : $Root"
 Write-Host "Destination : $To"
 
@@ -27,7 +27,7 @@ if (-not $SkipWheelhouse) {
     } else {
         New-Item -ItemType Directory -Path $Wheelhouse -Force | Out-Null
         Write-Host "Exporting locked Python wheels to ./wheelhouse for offline rebuild..." -ForegroundColor Green
-        $ReqTmp = Join-Path $env:TEMP 'snaptext-requirements.txt'
+        $ReqTmp = Join-Path $env:TEMP 'waler21-requirements.txt'
         $ExportArgs = if ($Dev) { @('--extra', 'dev', '--extra', 'bench') } else { @('--no-dev') }
         uv export --locked --no-hashes @ExportArgs -o $ReqTmp
         $Pip = Join-Path $Root '.venv\Scripts\pip.exe'

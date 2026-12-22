@@ -18,7 +18,7 @@ if [ "$DEV" -eq 1 ]; then
   EXTRA_ARGS=(--extra dev --extra bench)
 fi
 
-echo "=== SnapText Setup ($ROOT) ==="
+echo "=== waler.21 Setup ($ROOT) ==="
 if ! command -v uv >/dev/null 2>&1; then
   if [ "$OFFLINE" -eq 1 ]; then
     echo "Error: uv is required for offline setup." >&2
@@ -29,13 +29,14 @@ fi
 
 if [ "$OFFLINE" -eq 1 ] || { [ -d "$ROOT/wheelhouse" ] && ls "$ROOT/wheelhouse"/*.whl >/dev/null 2>&1; }; then
   uv sync --python 3.12 --locked --offline --find-links "$ROOT/wheelhouse" "${EXTRA_ARGS[@]}"
-  "$ROOT/.venv/bin/python" -m snaptext verify-models
+  "$ROOT/.venv/bin/python" -m waler21 verify-models
 else
   uv sync --python 3.12 --locked "${EXTRA_ARGS[@]}"
-  "$ROOT/.venv/bin/python" -m snaptext download-models
+  "$ROOT/.venv/bin/python" -m waler21 download-models
 fi
 
 bash "$ROOT/scripts/posix/doctor.sh"
 if [ -x "$ROOT/.venv/bin/pytest" ]; then
   "$ROOT/.venv/bin/pytest" -q
 fi
+echo "Tip (Linux X11/Wayland & macOS): bind PrintScreen in Desktop Shortcuts to: $ROOT/.venv/bin/waler21 trigger"

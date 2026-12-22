@@ -1,7 +1,7 @@
 import unicodedata
 
-from snaptext.core.models import BBox, CaptureMode, OCRLine
-from snaptext.core.normalize import assemble_text, normalize_unicode
+from waler21.core.models import BBox, CaptureMode, OCRLine
+from waler21.core.normalize import assemble_text, normalize_unicode
 
 
 def test_vietnamese_nfc_normalization():

@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Set up SnapText in the current self-contained folder.
-  Uses ./wheelhouse if present (offline), otherwise downloads via uv.lock.
+  Set up waler.21 in the current self-contained folder (zero Qt bloat, 6.26 MB FP16 ONNX models).
 #>
 param(
     [switch]$Offline,
     [switch]$SkipModels,
     [switch]$WithMath,
+    [switch]$NoPrintScreenTakeover,
     [switch]$Dev
 )
 
@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 
-Write-Host "=== SnapText Setup ($Root) ===" -ForegroundColor Cyan
+Write-Host "=== waler.21 Setup ($Root) ===" -ForegroundColor Cyan
 
 # 1. Ensure uv is available
 $uv = Get-Command uv -ErrorAction SilentlyContinue
@@ -27,43 +27,47 @@ if (-not $uv) {
     $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
 }
 
-# 2. Sync .venv from uv.lock (offline wheelhouse if present or -Offline)
+# 2. Sync .venv from uv.lock
 $Wheelhouse = Join-Path $Root 'wheelhouse'
 $UseWheelhouse = $Offline -or ((Test-Path $Wheelhouse -PathType Container) -and (Get-ChildItem $Wheelhouse -Filter '*.whl' -ErrorAction SilentlyContinue).Count -gt 0)
-
 $ExtraArgs = if ($Dev) { @('--extra', 'dev', '--extra', 'bench') } else { @('--no-dev') }
 
 if ($UseWheelhouse) {
     Write-Host "Creating .venv from uv.lock using offline wheelhouse..." -ForegroundColor Green
     uv sync --python 3.12 --locked --offline --find-links $Wheelhouse @ExtraArgs
 } else {
-    Write-Host "Creating .venv from uv.lock (lean runtime profile)..." -ForegroundColor Green
+    Write-Host "Creating .venv from uv.lock (lean zero-Qt runtime profile)..." -ForegroundColor Green
     uv sync --python 3.12 --locked @ExtraArgs
 }
 
 $Py = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path $Py)) { throw "Virtualenv python not found at $Py" }
 
-# 3. Verify or download models
+# 3. Verify or download models (6.26 MB FP16 default bundle)
 if (-not $SkipModels) {
     $env:PYTHONIOENCODING = 'utf-8'
     if ($Offline -or $UseWheelhouse) {
         Write-Host "Verifying existing model checksums..." -ForegroundColor Green
-        & $Py -m snaptext verify-models
+        & $Py -m waler21 verify-models
     } else {
-        Write-Host "Downloading and verifying required models..." -ForegroundColor Green
-        & $Py -m snaptext download-models
+        Write-Host "Downloading and verifying required FP16 models (6.26 MB)..." -ForegroundColor Green
+        & $Py -m waler21 download-models
         if ($WithMath) {
-            & $Py -m snaptext download-models math_latex_onnx
+            & $Py -m waler21 download-models math_latex_onnx
         }
     }
 }
 
-# 4. Run doctor & optional unit tests
+# 4. Take over PrintScreen from Windows 11 Snipping Tool unless opted out
+if (-not $NoPrintScreenTakeover) {
+    & $Py -m waler21 takeover-printscreen
+}
+
+# 5. Run doctor & optional unit tests
 & (Join-Path $PSScriptRoot 'doctor.ps1')
 $PytestExe = Join-Path $Root '.venv\Scripts\pytest.exe'
 if (Test-Path $PytestExe) {
     Write-Host "Running unit tests..." -ForegroundColor Green
     & $PytestExe -q
 }
-Write-Host "SnapText setup complete! Launch with: .\.venv\Scripts\snaptext.exe" -ForegroundColor Cyan
+Write-Host "waler.21 setup complete! Launch with: .\waler.21.cmd  (or .\.venv\Scripts\waler.21.exe)" -ForegroundColor Cyan
