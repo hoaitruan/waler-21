@@ -12,7 +12,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 
-$Version = "0.2.0"
+$Version = "0.3.0"
 $StageRoot = Join-Path $Root "$OutDir\waler.21-v$Version-portable"
 $ZipPath = Join-Path $Root "$OutDir\waler.21-v$Version-win64-portable.zip"
 
@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Path $StageRoot -Force | Out-Null
 Write-Host "=== Packaging waler.21 v$Version Portable Release ===" -ForegroundColor Cyan
 
 # Copy source, scripts, manifest, lockfile, docs, LICENSE, README
-foreach ($item in @('src', 'scripts', 'docs', 'pyproject.toml', 'uv.lock', 'README.md', 'LICENSE')) {
+foreach ($item in @('src', 'scripts', 'docs', 'pyproject.toml', 'uv.lock', 'README.md', 'LICENSE', 'waler.21.ps1')) {
     if (Test-Path $item) {
         Copy-Item $item -Destination (Join-Path $StageRoot $item) -Recurse -Force
     }

@@ -34,9 +34,12 @@ class AppConfig:
     hotkey: str = "PrintScreen"
     image_hotkey: str = "Shift+PrintScreen"
     pin_hotkey: str = "Ctrl+PrintScreen"
+    record_hotkey: str = "Ctrl+Shift+R"
     fallback_hotkey: str = "Ctrl+Shift+T"
     takeover_printscreen: bool = True
     capture_action: str = "toolbar"  # toolbar | instant_ocr | instant_image | instant_pin
+    record_audio_source: str = "system"  # system | mic | both | none
+    record_fps: int = 24
     default_engine: str = "ppocr_vi"
     fast_engine: str = "winrt"
     fallback_engine: str = "tesseract"
@@ -52,6 +55,7 @@ class AppConfig:
     history_limit: int = 200
     idle_unload_sec: int = 300
     save_captures_dir: str = "data/captures"
+    save_recordings_dir: str = "data/recordings"
     tesseract_cmd: str = ""
     tesseract_lang: str = "vie"
     autostart: bool = False
@@ -78,6 +82,7 @@ class ConfigManager:
         self.root = (root or get_project_root()).resolve()
         self.data_dir = self.root / "data"
         self.captures_dir = self.data_dir / "captures"
+        self.recordings_dir = self.data_dir / "recordings"
         self.models_dir = self.root / "models"
         self.config_path = self.data_dir / "config.json"
         self.history_db_path = self.data_dir / "history.db"
@@ -86,10 +91,17 @@ class ConfigManager:
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.captures_dir.mkdir(parents=True, exist_ok=True)
+        self.recordings_dir.mkdir(parents=True, exist_ok=True)
         self.models_dir.mkdir(parents=True, exist_ok=True)
 
     def resolve_captures_dir(self, config: AppConfig) -> Path:
         p = Path(config.save_captures_dir)
+        out = p if p.is_absolute() else (self.root / p)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
+    def resolve_recordings_dir(self, config: AppConfig) -> Path:
+        p = Path(config.save_recordings_dir)
         out = p if p.is_absolute() else (self.root / p)
         out.mkdir(parents=True, exist_ok=True)
         return out

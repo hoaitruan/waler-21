@@ -2,7 +2,7 @@
 
 An ultra-lightweight, portable, offline-first **screen capture & Vietnamese/English OCR desktop replacement** for Windows (with Linux/macOS CLI & IPC hotkey support).
 
-**waler.21** completely replaces your default `PrintScreen` snipping tool: press `PrintScreen` to freeze all monitors at physical HiDPI resolution, draw boxes/highlights if needed, and instantly **OCR Vietnamese/English text (`0.05% CER`)**, **Copy Screenshot Image (`CF_DIB`)**, **Pin Screenshot to Screen** (floating always-on-top reference window like Snipaste), or **Save PNG** — powered by a **6.26 MB** FP16 ONNX model bundle and **zero Qt/PySide6 bloat**.
+**waler.21** completely replaces your default `PrintScreen` snipping & recording tool: press `PrintScreen` to freeze all monitors at physical HiDPI resolution, draw boxes/highlights if needed, and instantly **OCR Vietnamese/English text (`0.05% CER`)**, **Copy Screenshot Image (`CF_DIB`)**, **Pin Screenshot to Screen**, **Save PNG**, or **Record Screen Video (`.mp4` H.264 + AAC) for a Selected Region or Full Screen** with **Internal System Audio ONLY** or **External Microphone Audio ONLY** — powered by a **6.26 MB** FP16 ONNX model bundle and **zero Qt/PySide6/FFmpeg bloat**.
 
 ---
 
@@ -28,10 +28,14 @@ By default, **waler.21** automatically takes over `PrintScreen` from Windows 11 
   - **`C` or `Ctrl+C`**: **Copy Screenshot Image → Clipboard** (paste directly into Zalo, Messenger, Discord, Word, Docs, Teams, Chrome)
   - **`P` or `Ctrl+P`**: **Pin to Screen** (floating always-on-top window: drag to move, mouse wheel to zoom `25%–300%`, `Ctrl+Wheel` for opacity, right-click to OCR / Copy / Save / Close)
   - **`S` or `Ctrl+S`**: **Save PNG** to `./data/captures/` + copy image to clipboard
+  - **`V`**: **Record Selected Region → `.mp4`** (H.264 + AAC into `./data/recordings/`)
+  - **`F`**: **Record Full Screen → `.mp4`**
+  - **`A`**: Cycle Recording Audio Source (**`Trong máy / System Loopback Only`** · **`Mic ngoài / External Mic Only`** · **`Cả hai / Both`** · **`Tắt tiếng / Mute`**)
   - **`R` / `H` / `Z`**: Draw **Red Callout Box**, **Yellow Highlighter**, or **Undo** directly on the capture
   - **`Esc` / Right-click**: Reset selection or cancel
 - **`Shift+PrintScreen`** — 1-drag **Instant Copy Screenshot Image** to clipboard
 - **`Ctrl+PrintScreen`** — 1-drag **Instant Pin Region to Screen**
+- **`Ctrl+Shift+R`** — **Start Full-Screen Recording / Stop & Save Active Recording** (while recording, a floating timer pill with `[⏸ Pause]` and `[■ Stop & Save]` stays visible on your screen while automatically excluded from the recorded video via Windows `WDA_EXCLUDEFROMCAPTURE`!)
 - **`Ctrl+Shift+T`** — Fallback hotkey
 
 *(Prefer 1-drag instant OCR without the toolbar? Switch **"On Mouse Release"** to `instant_ocr` in Settings!)*
@@ -74,6 +78,11 @@ cd waler-21
 .\.venv\Scripts\waler.21.exe trigger capture          # Wake running daemon (<2 ms UDP IPC)
 .\.venv\Scripts\waler.21.exe trigger capture_image    # Trigger instant image snip
 .\.venv\Scripts\waler.21.exe trigger capture_pin      # Trigger pin-to-screen snip
+.\.venv\Scripts\waler.21.exe trigger record_region    # Select region & record MP4
+.\.venv\Scripts\waler.21.exe trigger record_fullscreen
+.\.venv\Scripts\waler.21.exe trigger record_stop
+.\.venv\Scripts\waler.21.exe record --audio system --duration 10          # Record 10s fullscreen with PC audio only
+.\.venv\Scripts\waler.21.exe record --audio mic --region 100,100,1280,720 # Record region with external mic only
 .\.venv\Scripts\waler.21.exe ocr path\to\image.png
 .\.venv\Scripts\waler.21.exe ocr path\to\table.png --mode table_md
 .\.venv\Scripts\waler.21.exe takeover-printscreen     # Claim PrintScreen (--restore to revert)

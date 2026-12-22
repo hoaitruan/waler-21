@@ -36,14 +36,48 @@ def main(argv: list[str] | None = None) -> int:
 
     trig_p = sub.add_parser(
         "trigger",
-        help="Trigger screen capture on a running waler.21 daemon (or launch GUI capture if none running)",
+        help="Trigger capture or recording on a running waler.21 daemon",
     )
     trig_p.add_argument(
         "action",
         nargs="?",
         default="capture",
-        choices=["capture", "capture_toolbar", "capture_image", "capture_pin", "capture_ocr"],
+        choices=[
+            "capture",
+            "capture_toolbar",
+            "capture_image",
+            "capture_pin",
+            "capture_ocr",
+            "record_region",
+            "record_fullscreen",
+            "record_stop",
+            "record_toggle",
+        ],
     )
+
+    rec_p = sub.add_parser(
+        "record",
+        help="Record screen (fullscreen or region) to MP4 with internal system or external mic audio",
+    )
+    rec_p.add_argument(
+        "--audio",
+        default="system",
+        choices=["system", "mic", "both", "none"],
+        help="Audio source: 'system' (PC audio only), 'mic' (external mic only), 'both', or 'none'",
+    )
+    rec_p.add_argument(
+        "--region",
+        default=None,
+        help="Optional physical pixel region 'LEFT,TOP,WIDTH,HEIGHT' (default: primary full screen)",
+    )
+    rec_p.add_argument("--fps", type=int, default=24, help="Frames per second (default: 24)")
+    rec_p.add_argument(
+        "--duration",
+        type=float,
+        default=0.0,
+        help="Duration in seconds (0 = record until Ctrl+C)",
+    )
+    rec_p.add_argument("-o", "--output", type=Path, default=None, help="Output .mp4 path")
 
     tk_p = sub.add_parser(
         "takeover-printscreen",
@@ -89,6 +123,48 @@ def main(argv: list[str] | None = None) -> int:
         )
         res = eng.recognize(img, opts)
         print(res.text)
+        return 0
+
+    if args.command == "record":
+        import time
+        from datetime import datetime
+
+        from waler21.core.recorder import AudioSource, RecordRegion, ScreenRecorder, get_fullscreen_region
+
+        reg = None
+        if args.region:
+            parts = [int(p.strip()) for p in args.region.split(",")]
+            if len(parts) != 4:
+                print("--region must be LEFT,TOP,WIDTH,HEIGHT", file=sys.stderr)
+                return 2
+            reg = RecordRegion(*parts).aligned_even()
+        else:
+            reg = get_fullscreen_region(1)
+
+        out_path = args.output
+        if out_path is None:
+            out_dir = cm.resolve_recordings_dir(cfg)
+            out_path = out_dir / f"waler21_rec_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
+
+        aud = AudioSource(args.audio)
+        recorder = ScreenRecorder()
+        print(
+            f"Recording {reg.width}x{reg.height} @ {args.fps}fps | Audio: {aud.value} -> {out_path} "
+            f"({'Ctrl+C to stop' if args.duration <= 0 else f'{args.duration}s'})..."
+        )
+        recorder.start(out_path, region=reg, audio_source=aud, fps=args.fps)
+        try:
+            if args.duration > 0:
+                time.sleep(args.duration)
+            else:
+                while True:
+                    time.sleep(0.25)
+        except KeyboardInterrupt:
+            pass
+        res = recorder.stop()
+        print(
+            f"Saved {res.output_path} ({res.duration_sec:.1f}s, {res.frames_written} frames, audio={res.audio_source.value})"
+        )
         return 0
 
     if args.command == "trigger":
@@ -152,7 +228,8 @@ def main(argv: list[str] | None = None) -> int:
         reg = build_default_registry(cfg, cm, mm)
         print(f"Application     : {APP_NAME} v{__version__}")
         print(f"Project root    : {cm.root}")
-        print(f"Capture hotkey  : {cfg.hotkey} (Image: {cfg.image_hotkey}, Pin: {cfg.pin_hotkey}, Fallback: {cfg.fallback_hotkey})")
+        print(f"Capture hotkey  : {cfg.hotkey} (Image: {cfg.image_hotkey}, Pin: {cfg.pin_hotkey}, Record: {cfg.record_hotkey})")
+        print(f"Record audio    : {cfg.record_audio_source} ({cfg.record_fps} fps -> {cfg.save_recordings_dir})")
         print(f"PrintScreen own : {'YES (replaces Windows Snipping Tool)' if cfg.takeover_printscreen else 'NO'}")
         print(f"Release action  : {cfg.capture_action}")
         print(f"Default engine  : {cfg.default_engine}")

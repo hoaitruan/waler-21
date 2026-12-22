@@ -13,6 +13,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
 from waler21.core.models import CaptureMode
+from waler21.core.recorder import AudioSource, RecordRegion
+from waler21.ui.recorder_hud import AUDIO_LABELS
 
 
 @dataclass(frozen=True)
@@ -79,17 +81,25 @@ class SelectionOverlay:
         on_copy_image: Callable[[Image.Image], None],
         on_save_image: Callable[[Image.Image], None],
         on_pin_image: Callable[[Image.Image, int, int], None],
+        on_record_region: Callable[[RecordRegion, AudioSource], None] | None = None,
+        on_record_fullscreen: Callable[[AudioSource], None] | None = None,
         default_mode: CaptureMode = CaptureMode.TEXT,
+        default_audio: AudioSource = AudioSource.SYSTEM,
     ) -> None:
         self._master = master
         self._on_ocr = on_ocr
         self._on_copy_image = on_copy_image
         self._on_save_image = on_save_image
         self._on_pin_image = on_pin_image
+        self._on_record_region = on_record_region
+        self._on_record_fullscreen = on_record_fullscreen
         self._default_mode = default_mode
+        self._audio_source = default_audio
 
         self._win: tk.Toplevel | None = None
         self._canvas: tk.Canvas | None = None
+        self._top_bar: tk.Frame | None = None
+        self._audio_btns: list[tk.Button] = []
         self._toolbar: tk.Frame | None = None
         self._toolbar_win_id: int | None = None
 
@@ -115,13 +125,17 @@ class SelectionOverlay:
         self,
         *,
         default_mode: CaptureMode | None = None,
+        default_audio: AudioSource | None = None,
         action_behavior: str = "toolbar",
     ) -> None:
         if self.is_visible():
             return
         if default_mode is not None:
             self._default_mode = default_mode
+        if default_audio is not None:
+            self._audio_source = default_audio
         self._action_behavior = action_behavior
+        self._audio_btns.clear()
         self._sel = None
         self._drag_origin = None
         self._dragging_selection = False
@@ -195,6 +209,12 @@ class SelectionOverlay:
         win.bind("s", lambda _e: self._commit_save())
         win.bind("S", lambda _e: self._commit_save())
         win.bind("<Control-s>", lambda _e: self._commit_save())
+        win.bind("v", lambda _e: self._commit_record_region())
+        win.bind("V", lambda _e: self._commit_record_region())
+        win.bind("f", lambda _e: self._commit_record_fullscreen())
+        win.bind("F", lambda _e: self._commit_record_fullscreen())
+        win.bind("a", lambda _e: self._cycle_audio_source())
+        win.bind("A", lambda _e: self._cycle_audio_source())
         win.bind("r", lambda _e: self._toggle_tool("rect"))
         win.bind("h", lambda _e: self._toggle_tool("highlight"))
         win.bind("z", lambda _e: self._undo_markup())
@@ -207,14 +227,69 @@ class SelectionOverlay:
 
     def _draw_hud_hint(self, canvas: tk.Canvas) -> None:
         canvas.delete("hint")
-        canvas.create_rectangle(20, 20, 620, 52, fill="#0f172a", outline="#38bdf8", width=1, tags="hint")
-        hint = (
-            f"waler.21 [{self._default_mode.value}] — Drag region  |  "
-            "Enter/T: OCR  ·  C: Copy Img  ·  P: Pin  ·  S: Save  ·  Esc: Cancel"
+        if self._top_bar is not None:
+            self._top_bar.destroy()
+            self._top_bar = None
+
+        bar = tk.Frame(
+            canvas,
+            bg="#0f172a",
+            highlightbackground="#38bdf8",
+            highlightthickness=1,
+            padx=10,
+            pady=5,
         )
-        canvas.create_text(
-            32, 36, anchor="w", text=hint, fill="#f8fafc", font=("Segoe UI", 9, "bold"), tags="hint"
+        lbl = tk.Label(
+            bar,
+            text=f"waler.21 [{self._default_mode.value}] — Kéo chọn vùng  |  Enter: OCR · C: Copy ảnh · P: Ghim · V: Quay vùng",
+            bg="#0f172a",
+            fg="#f8fafc",
+            font=("Segoe UI", 9, "bold"),
         )
+        lbl.pack(side="left", padx=(0, 10))
+
+        aud_btn = tk.Button(
+            bar,
+            text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)",
+            command=self._cycle_audio_source,
+            bg="#1e293b",
+            fg="#38bdf8",
+            activebackground="#334155",
+            activeforeground="#38bdf8",
+            relief="flat",
+            padx=8,
+            pady=2,
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        )
+        aud_btn.pack(side="left", padx=3)
+        self._audio_btns.append(aud_btn)
+
+        tk.Button(
+            bar,
+            text="● Quay Toàn Màn Hình (F)",
+            command=self._commit_record_fullscreen,
+            bg="#dc2626",
+            fg="#ffffff",
+            activebackground="#b91c1c",
+            activeforeground="#ffffff",
+            relief="flat",
+            padx=9,
+            pady=2,
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        ).pack(side="left", padx=3)
+
+        self._top_bar = bar
+        canvas.create_window(20, 18, anchor="nw", window=bar, tags="hint")
+
+    def _cycle_audio_source(self) -> None:
+        order = [AudioSource.SYSTEM, AudioSource.MIC, AudioSource.BOTH, AudioSource.NONE]
+        nxt = order[(order.index(self._audio_source) + 1) % len(order)]
+        self._audio_source = nxt
+        for btn in list(self._audio_btns):
+            if btn.winfo_exists():
+                btn.configure(text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)")
 
     def _mode_from_tk_state(self, state: int) -> CaptureMode:
         # Tk event state bitmask on Windows/X11: Shift=0x0001, Control=0x0004, Alt=0x20000 or 0x0008
@@ -303,6 +378,8 @@ class SelectionOverlay:
             self._commit_copy_image()
         elif self._action_behavior == "instant_pin":
             self._commit_pin()
+        elif self._action_behavior == "instant_record":
+            self._commit_record_region()
         else:
             self._redraw_selection(state=state)
             self._show_toolbar()
@@ -415,6 +492,42 @@ class SelectionOverlay:
         mk_btn("Copy Image (C)", self._commit_copy_image)
         mk_btn("Pin (P)", self._commit_pin)
         mk_btn("Save PNG (S)", self._commit_save)
+
+        rec_b = tk.Button(
+            bar,
+            text="● Rec Region (V)",
+            command=self._commit_record_region,
+            bg="#dc2626",
+            fg="#ffffff",
+            activebackground="#b91c1c",
+            activeforeground="#ffffff",
+            relief="flat",
+            bd=0,
+            padx=8,
+            pady=3,
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        )
+        rec_b.pack(side="left", padx=2)
+
+        aud_b = tk.Button(
+            bar,
+            text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)",
+            command=self._cycle_audio_source,
+            bg="#1e293b",
+            fg="#38bdf8",
+            activebackground="#334155",
+            activeforeground="#38bdf8",
+            relief="flat",
+            bd=0,
+            padx=7,
+            pady=3,
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        )
+        aud_b.pack(side="left", padx=2)
+        self._audio_btns.append(aud_b)
+
         mk_btn("Box (R)", lambda: self._toggle_tool("rect"), key="rect")
         mk_btn("Highlight (H)", lambda: self._toggle_tool("highlight"), key="highlight")
         mk_btn("Undo (Z)", self._undo_markup)
@@ -475,11 +588,39 @@ class SelectionOverlay:
         if crop is not None:
             self._on_pin_image(crop, sx, sy)
 
+    def _commit_record_region(self) -> None:
+        if self._sel is None or self._bounds is None or self._on_record_region is None:
+            return
+        x1, y1, x2, y2 = self._sel
+        reg = RecordRegion(
+            left=self._bounds.left + x1,
+            top=self._bounds.top + y1,
+            width=max(64, x2 - x1),
+            height=max(64, y2 - y1),
+        ).aligned_even()
+        aud = self._audio_source
+        self._close_window()
+        self._on_record_region(reg, aud)
+
+    def _commit_record_fullscreen(self) -> None:
+        if self._on_record_fullscreen is None:
+            return
+        aud = self._audio_source
+        self._close_window()
+        self._on_record_fullscreen(aud)
+
     def cancel(self) -> None:
         self._close_window()
 
     def _close_window(self) -> None:
         self._hide_toolbar()
+        if self._top_bar is not None:
+            try:
+                self._top_bar.destroy()
+            except tk.TclError:
+                pass
+            self._top_bar = None
+        self._audio_btns.clear()
         if self._win is not None:
             try:
                 self._win.destroy()

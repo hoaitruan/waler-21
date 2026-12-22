@@ -16,11 +16,13 @@ from PIL import Image
 from waler21.config import AppConfig, ConfigManager
 from waler21.core.models import CaptureMode, OCROptions, OCRResult
 from waler21.core.normalize import normalize_unicode
+from waler21.core.recorder import AudioSource, RecordRegion, ScreenRecorder, get_fullscreen_region
 from waler21.ui.capture import SelectionOverlay
 from waler21.ui.clipboard import copy_image_to_clipboard, copy_text_to_clipboard
 from waler21.ui.history_win import HistoryWindow
 from waler21.ui.hotkey import LocalIPCTriggerServer, set_windows_printscreen_takeover
 from waler21.ui.pin_win import PinWindow
+from waler21.ui.recorder_hud import AUDIO_LABELS, RecorderHUD
 from waler21.ui.review import ReviewWindow
 from waler21.ui.settings_win import SettingsWindow, set_windows_autostart
 from waler21.ui.toast import PreviewToast
@@ -47,6 +49,11 @@ class Waler21Controller:
         self.cm.ensure_dirs()
         self.config: AppConfig = self.cm.load()
         self.current_mode = CaptureMode(self.config.default_mode)
+        self.current_audio = AudioSource(
+            self.config.record_audio_source
+            if self.config.record_audio_source in {a.value for a in AudioSource}
+            else AudioSource.SYSTEM.value
+        )
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
 
         if sys.platform == "win32" and self.config.takeover_printscreen:
@@ -54,9 +61,11 @@ class Waler21Controller:
 
         self.worker = OCRWorker(self.config, self.cm)
         self.worker.start(warmup_default=False)
+        self.recorder = ScreenRecorder()
 
         self._overlay: SelectionOverlay | None = None
         self.toast = PreviewToast(self.root, on_review=self.open_review)
+        self.recorder_hud = RecorderHUD(self.root, self.recorder, on_stop=self.stop_recording)
         self._pins: list[PinWindow] = []
         self._last_image: Image.Image | None = None
         self._last_result: OCRResult | None = None
@@ -73,12 +82,15 @@ class Waler21Controller:
         self.tray = Win32TrayBridge(
             on_action=lambda act: self.post_ui(lambda: self._dispatch_action(act)),
             on_mode_selected=lambda m: self.post_ui(lambda: self._on_mode_changed(m)),
+            on_audio_selected=lambda a: self.post_ui(lambda: self._on_audio_changed(a)),
             active_mode=self.current_mode,
+            active_audio=self.current_audio,
         )
         active_hk, warn = self.tray.start(
             hotkey=self.config.hotkey,
             image_hotkey=self.config.image_hotkey,
             pin_hotkey=self.config.pin_hotkey,
+            record_hotkey=self.config.record_hotkey,
             fallback_hotkey=self.config.fallback_hotkey,
             takeover_printscreen=self.config.takeover_printscreen,
         )
@@ -121,8 +133,21 @@ class Waler21Controller:
             self.start_capture(action_behavior="instant_pin")
         elif action in ("capture_ocr", "ocr"):
             self.start_capture(action_behavior="instant_ocr")
+        elif action == "record_region":
+            self.start_capture(action_behavior="instant_record")
+        elif action == "record_fullscreen":
+            self.start_fullscreen_recording(self.current_audio)
+        elif action == "record_stop":
+            self.stop_recording()
+        elif action == "record_toggle":
+            if self.recorder.is_recording:
+                self.stop_recording()
+            else:
+                self.start_fullscreen_recording(self.current_audio)
         elif action == "open_folder":
             self.open_captures_folder()
+        elif action == "open_recordings_folder":
+            self.open_recordings_folder()
         elif action == "review":
             self.open_review()
         elif action == "history":
@@ -140,19 +165,83 @@ class Waler21Controller:
                 on_copy_image=self._on_copy_image,
                 on_save_image=self._on_save_image,
                 on_pin_image=self._on_pin_image,
+                on_record_region=self._schedule_region_recording,
+                on_record_fullscreen=self._schedule_fullscreen_recording,
                 default_mode=self.current_mode,
+                default_audio=self.current_audio,
             )
         if self._overlay.is_visible():
             return
         behavior = action_behavior or self.config.capture_action
-        if behavior != "instant_image":
+        if behavior not in ("instant_image", "instant_record"):
             # Pre-warm ONNX models in background while user drags selection box
             self.worker.prepare()
-        self._overlay.start_capture(default_mode=self.current_mode, action_behavior=behavior)
+        self._overlay.start_capture(
+            default_mode=self.current_mode,
+            default_audio=self.current_audio,
+            action_behavior=behavior,
+        )
 
     def _on_mode_changed(self, mode: CaptureMode) -> None:
         self.current_mode = mode
         self.tray.set_mode(mode)
+
+    def _on_audio_changed(self, audio: AudioSource) -> None:
+        self.current_audio = audio
+        self.tray.active_audio = audio
+        self.config.record_audio_source = audio.value
+        self.cm.save(self.config)
+
+    def _schedule_region_recording(self, region: RecordRegion, audio: AudioSource) -> None:
+        self._on_audio_changed(audio)
+        # Wait 70ms after overlay closes so dimmed screen is never in frame 1
+        self.root.after(70, lambda: self.start_region_recording(region, audio))
+
+    def _schedule_fullscreen_recording(self, audio: AudioSource) -> None:
+        self._on_audio_changed(audio)
+        self.root.after(70, lambda: self.start_fullscreen_recording(audio))
+
+    def start_region_recording(self, region: RecordRegion, audio: AudioSource | None = None) -> None:
+        if self.recorder.is_recording:
+            self.stop_recording()
+        aud = audio or self.current_audio
+        out_dir = self.cm.resolve_recordings_dir(self.config)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_path = out_dir / f"waler21_rec_{stamp}.mp4"
+        self.recorder.start(out_path, region=region, audio_source=aud, fps=self.config.record_fps)
+        self.tray.is_recording = True
+        self.recorder_hud.show(region, aud, is_fullscreen=False)
+
+    def start_fullscreen_recording(self, audio: AudioSource | None = None) -> None:
+        if self.recorder.is_recording:
+            self.stop_recording()
+        aud = audio or self.current_audio
+        reg = get_fullscreen_region(1)
+        out_dir = self.cm.resolve_recordings_dir(self.config)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_path = out_dir / f"waler21_rec_{stamp}.mp4"
+        self.recorder.start(out_path, region=reg, audio_source=aud, fps=self.config.record_fps)
+        self.tray.is_recording = True
+        self.recorder_hud.show(reg, aud, is_fullscreen=True)
+
+    def stop_recording(self) -> None:
+        if not self.recorder.is_recording:
+            return
+        self.recorder_hud.close()
+        self.tray.is_recording = False
+        res = self.recorder.stop()
+        copy_text_to_clipboard(str(res.output_path), tk_root=self.root)
+        if self.config.show_toast:
+            rel = (
+                res.output_path.relative_to(self.cm.root)
+                if res.output_path.is_relative_to(self.cm.root)
+                else res.output_path
+            )
+            self.toast.show_message(
+                f"waler.21 — Saved Video ({res.duration_sec:.1f}s · {AUDIO_LABELS[res.audio_source]})",
+                f"{rel} ({res.width}×{res.height}, {res.frames_written} frames — path copied to clipboard)",
+                duration_ms=4200,
+            )
 
     def _on_ocr_crop(self, crop: Image.Image, mode: CaptureMode) -> None:
         self._last_image = crop
@@ -210,6 +299,14 @@ class Waler21Controller:
 
     def open_captures_folder(self) -> None:
         folder = self.cm.resolve_captures_dir(self.config)
+        self._open_dir(folder)
+
+    def open_recordings_folder(self) -> None:
+        folder = self.cm.resolve_recordings_dir(self.config)
+        self._open_dir(folder)
+
+    @staticmethod
+    def _open_dir(folder) -> None:
         if sys.platform == "win32":
             os.startfile(str(folder))  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
@@ -290,7 +387,13 @@ class Waler21Controller:
         self.config = new_cfg
         self.cm.save(new_cfg)
         self.current_mode = CaptureMode(new_cfg.default_mode)
+        self.current_audio = AudioSource(
+            new_cfg.record_audio_source
+            if new_cfg.record_audio_source in {a.value for a in AudioSource}
+            else AudioSource.SYSTEM.value
+        )
         self.tray.set_mode(self.current_mode)
+        self.tray.active_audio = self.current_audio
         self.worker.reload_config(new_cfg)
         set_windows_autostart(new_cfg.autostart, self.cm.root)
         if sys.platform == "win32":
@@ -299,6 +402,7 @@ class Waler21Controller:
             hotkey=new_cfg.hotkey,
             image_hotkey=new_cfg.image_hotkey,
             pin_hotkey=new_cfg.pin_hotkey,
+            record_hotkey=new_cfg.record_hotkey,
             fallback_hotkey=new_cfg.fallback_hotkey,
             takeover_printscreen=new_cfg.takeover_printscreen,
         )
@@ -312,6 +416,12 @@ class Waler21Controller:
             )
 
     def quit(self) -> None:
+        if self.recorder.is_recording:
+            try:
+                self.recorder_hud.close()
+                self.recorder.stop()
+            except Exception:
+                pass
         self.ipc_server.stop()
         self.tray.stop()
         self.worker.stop()

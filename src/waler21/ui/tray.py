@@ -10,6 +10,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from waler21.core.models import CaptureMode
+from waler21.core.recorder import AudioSource
 from waler21.ui.hotkey import (
     MOD_ALT,
     MOD_CONTROL,
@@ -57,7 +58,19 @@ ID_REVIEW = 1006
 ID_HISTORY = 1007
 ID_SETTINGS = 1008
 ID_QUIT = 1009
+ID_REC_REGION = 1010
+ID_REC_FULLSCREEN = 1011
+ID_REC_STOP = 1012
+ID_OPEN_REC_FOLDER = 1013
 ID_MODE_BASE = 1100
+ID_AUDIO_BASE = 1200
+
+AUDIO_ORDER: list[tuple[AudioSource, str]] = [
+    (AudioSource.SYSTEM, "Chỉ Audio Trong Máy (System Loopback)"),
+    (AudioSource.MIC, "Chỉ Audio Bên Ngoài (Microphone)"),
+    (AudioSource.BOTH, "Cả Hai (System + Microphone)"),
+    (AudioSource.NONE, "Không Thu Âm (Mute)"),
+]
 
 MODE_ORDER: list[tuple[CaptureMode, str]] = [
     (CaptureMode.TEXT, "Text (Preserve Paragraphs)"),
@@ -206,20 +219,26 @@ class Win32TrayBridge:
         *,
         on_action: Callable[[str], None],
         on_mode_selected: Callable[[CaptureMode], None],
+        on_audio_selected: Callable[[AudioSource], None] | None = None,
         active_mode: CaptureMode = CaptureMode.TEXT,
+        active_audio: AudioSource = AudioSource.SYSTEM,
     ) -> None:
         self._on_action = on_action
         self._on_mode_selected = on_mode_selected
+        self._on_audio_selected = on_audio_selected
         self.active_mode = active_mode
+        self.active_audio = active_audio
+        self.is_recording = False
 
         self._hwnd: wintypes.HWND | None = None
         self._hicon: wintypes.HICON | None = None
         self._hook_handle: wintypes.HANDLE | None = None
         self._registered_hk_ids: dict[int, str] = {}
-        self._hotkey_spec: tuple[str, str, str, str, bool] = (
+        self._hotkey_spec: tuple[str, str, str, str, str, bool] = (
             "PrintScreen",
             "Shift+PrintScreen",
             "Ctrl+PrintScreen",
+            "Ctrl+Shift+R",
             "Ctrl+Shift+T",
             True,
         )
@@ -237,12 +256,13 @@ class Win32TrayBridge:
         hotkey: str,
         image_hotkey: str,
         pin_hotkey: str,
+        record_hotkey: str = "Ctrl+Shift+R",
         fallback_hotkey: str,
         takeover_printscreen: bool,
     ) -> tuple[str, str | None]:
         if sys.platform != "win32":
             return "", "Win32 tray requires Windows"
-        self._hotkey_spec = (hotkey, image_hotkey, pin_hotkey, fallback_hotkey, takeover_printscreen)
+        self._hotkey_spec = (hotkey, image_hotkey, pin_hotkey, record_hotkey, fallback_hotkey, takeover_printscreen)
         self._ready.clear()
         self._thread = threading.Thread(target=self._win32_loop, name="waler21-win32-tray", daemon=True)
         self._thread.start()
@@ -255,10 +275,11 @@ class Win32TrayBridge:
         hotkey: str,
         image_hotkey: str,
         pin_hotkey: str,
+        record_hotkey: str = "Ctrl+Shift+R",
         fallback_hotkey: str,
         takeover_printscreen: bool,
     ) -> tuple[str, str | None]:
-        self._hotkey_spec = (hotkey, image_hotkey, pin_hotkey, fallback_hotkey, takeover_printscreen)
+        self._hotkey_spec = (hotkey, image_hotkey, pin_hotkey, record_hotkey, fallback_hotkey, takeover_printscreen)
         if sys.platform == "win32" and self._hwnd:
             self._ready.clear()
             ctypes.windll.user32.PostMessageW(self._hwnd, WM_RELOAD_HOTKEYS, 0, 0)
@@ -368,7 +389,7 @@ class Win32TrayBridge:
         user32 = ctypes.windll.user32
         self._teardown_hotkeys(hwnd)
 
-        primary, img_hk, pin_hk, fallback, takeover = self._hotkey_spec
+        primary, img_hk, pin_hk, rec_hk, fallback, takeover = self._hotkey_spec
         self.hotkey_warning = None
         self.active_hotkey_label = ""
         need_ll_snapshot_hook = False
@@ -378,6 +399,7 @@ class Win32TrayBridge:
             (2, img_hk, "capture_image"),
             (3, pin_hk, "capture_pin"),
             (4, fallback, "capture"),
+            (5, rec_hk, "record_toggle"),
         ]
         for hid, hk_str, action in bindings:
             if not hk_str:
@@ -443,10 +465,19 @@ class Win32TrayBridge:
         user32 = ctypes.windll.user32
         hmenu = user32.CreatePopupMenu()
         mode_menu = user32.CreatePopupMenu()
+        audio_menu = user32.CreatePopupMenu()
 
         for idx, (mode, label) in enumerate(MODE_ORDER):
             flags = MF_STRING | (MF_CHECKED if mode == self.active_mode else 0)
             user32.AppendMenuW(mode_menu, flags, ID_MODE_BASE + idx, label)
+
+        for idx, (aud, label) in enumerate(AUDIO_ORDER):
+            flags = MF_STRING | (MF_CHECKED if aud == self.active_audio else 0)
+            user32.AppendMenuW(audio_menu, flags, ID_AUDIO_BASE + idx, label)
+
+        if self.is_recording:
+            user32.AppendMenuW(hmenu, MF_STRING, ID_REC_STOP, "■ Stop Recording & Save MP4\tCtrl+Shift+R")
+            user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
 
         user32.AppendMenuW(hmenu, MF_STRING, ID_CAPTURE_TOOLBAR, "Capture Screen (Toolbar + OCR)\tPrintScreen")
         user32.AppendMenuW(hmenu, MF_STRING, ID_CAPTURE_IMAGE, "Quick Screenshot -> Clipboard\tShift+PrintScreen")
@@ -454,7 +485,12 @@ class Win32TrayBridge:
         user32.AppendMenuW(hmenu, MF_STRING, ID_CAPTURE_OCR, "Quick OCR -> Clipboard")
         user32.AppendMenuW(hmenu, MF_POPUP, mode_menu, "OCR Mode")
         user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+        user32.AppendMenuW(hmenu, MF_STRING, ID_REC_REGION, "● Record Region -> MP4")
+        user32.AppendMenuW(hmenu, MF_STRING, ID_REC_FULLSCREEN, "● Record Full Screen -> MP4\tCtrl+Shift+R")
+        user32.AppendMenuW(hmenu, MF_POPUP, audio_menu, "Recording Audio Source")
+        user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(hmenu, MF_STRING, ID_OPEN_FOLDER, "Open Saved Captures Folder")
+        user32.AppendMenuW(hmenu, MF_STRING, ID_OPEN_REC_FOLDER, "Open Saved Recordings Folder")
         user32.AppendMenuW(hmenu, MF_STRING, ID_REVIEW, "Review Last OCR...")
         user32.AppendMenuW(hmenu, MF_STRING, ID_HISTORY, "Capture History...")
         user32.AppendMenuW(hmenu, MF_STRING, ID_SETTINGS, "Settings...")
@@ -487,6 +523,14 @@ class Win32TrayBridge:
             self._on_action("capture_ocr")
         elif cmd == ID_OPEN_FOLDER:
             self._on_action("open_folder")
+        elif cmd == ID_OPEN_REC_FOLDER:
+            self._on_action("open_recordings_folder")
+        elif cmd == ID_REC_REGION:
+            self._on_action("record_region")
+        elif cmd == ID_REC_FULLSCREEN:
+            self._on_action("record_fullscreen")
+        elif cmd == ID_REC_STOP:
+            self._on_action("record_stop")
         elif cmd == ID_REVIEW:
             self._on_action("review")
         elif cmd == ID_HISTORY:
@@ -499,3 +543,8 @@ class Win32TrayBridge:
             chosen_mode = MODE_ORDER[cmd - ID_MODE_BASE][0]
             self.active_mode = chosen_mode
             self._on_mode_selected(chosen_mode)
+        elif ID_AUDIO_BASE <= cmd < ID_AUDIO_BASE + len(AUDIO_ORDER):
+            chosen_aud = AUDIO_ORDER[cmd - ID_AUDIO_BASE][0]
+            self.active_audio = chosen_aud
+            if self._on_audio_selected is not None:
+                self._on_audio_selected(chosen_aud)

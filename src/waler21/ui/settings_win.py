@@ -10,6 +10,7 @@ from typing import Callable
 
 from waler21.config import AppConfig, CloudLLMConfig
 from waler21.core.models import CaptureMode
+from waler21.core.recorder import AudioSource
 
 
 def set_windows_autostart(enabled: bool, project_root: Path) -> None:
@@ -62,7 +63,7 @@ class SettingsWindow:
 
         win = tk.Toplevel(self._master)
         win.title("waler.21 — Settings")
-        win.geometry("540x560")
+        win.geometry("540x640")
         win.configure(bg="#0f172a", padx=16, pady=12)
 
         form = tk.Frame(win, bg="#0f172a")
@@ -121,6 +122,7 @@ class SettingsWindow:
         hk_var = add_entry("Capture Hotkey:", cfg.hotkey)
         img_hk_var = add_entry("Quick Screenshot Hotkey:", cfg.image_hotkey)
         pin_hk_var = add_entry("Pin-to-Screen Hotkey:", cfg.pin_hotkey)
+        rec_hk_var = add_entry("Screen Record Start/Stop Hotkey:", cfg.record_hotkey)
         fb_hk_var = add_entry("Fallback Hotkey:", cfg.fallback_hotkey)
         takeover_var = add_check(
             "Replace Windows PrintScreen Snipping Tool (full PrintScreen takeover)",
@@ -131,6 +133,12 @@ class SettingsWindow:
             ["toolbar", "instant_ocr", "instant_image", "instant_pin"],
             cfg.capture_action,
         )
+        rec_aud_var = add_combo(
+            "Recording Audio Source (system=trong máy, mic=bên ngoài):",
+            [a.value for a in AudioSource],
+            cfg.record_audio_source,
+        )
+        rec_fps_var = add_entry("Recording FPS (10–60):", str(cfg.record_fps))
         eng_var = add_combo("Default OCR Engine:", self._engine_names, cfg.default_engine)
         mode_var = add_combo("Default OCR Mode:", [m.value for m in CaptureMode], cfg.default_mode)
         idle_var = add_entry("Auto-unload idle models (sec, 0=keep):", str(cfg.idle_unload_sec))
@@ -156,13 +164,21 @@ class SettingsWindow:
             except ValueError:
                 low_c = 0.80
 
+            try:
+                rec_fps = max(10, min(60, int(rec_fps_var.get().strip() or "24")))
+            except ValueError:
+                rec_fps = 24
+
             new_cfg = AppConfig(
                 hotkey=hk_var.get().strip() or "PrintScreen",
                 image_hotkey=img_hk_var.get().strip() or "Shift+PrintScreen",
                 pin_hotkey=pin_hk_var.get().strip() or "Ctrl+PrintScreen",
+                record_hotkey=rec_hk_var.get().strip() or "Ctrl+Shift+R",
                 fallback_hotkey=fb_hk_var.get().strip() or "Ctrl+Shift+T",
                 takeover_printscreen=bool(takeover_var.get()),
                 capture_action=action_var.get().strip() or "toolbar",
+                record_audio_source=rec_aud_var.get().strip() or "system",
+                record_fps=rec_fps,
                 default_engine=eng_var.get().strip() or "ppocr_vi",
                 fast_engine=cfg.fast_engine,
                 fallback_engine=cfg.fallback_engine,
@@ -178,6 +194,7 @@ class SettingsWindow:
                 history_limit=cfg.history_limit,
                 idle_unload_sec=idle_sec,
                 save_captures_dir=cfg.save_captures_dir,
+                save_recordings_dir=cfg.save_recordings_dir,
                 tesseract_cmd=cfg.tesseract_cmd,
                 tesseract_lang=cfg.tesseract_lang,
                 autostart=bool(autostart_var.get()),
