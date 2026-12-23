@@ -254,7 +254,7 @@ class SelectionOverlay:
         )
         lbl = tk.Label(
             bar,
-            text=f"waler.21 [{self._default_mode.value}] — Kéo chọn vùng  |  Enter: OCR · C: Copy ảnh · P: Ghim · V: Quay vùng",
+            text=f"waler.21 [{self._default_mode.value}] — Drag to select region  |  Enter: OCR · C: Copy Image · P: Pin · V: Record Region",
             bg="#0f172a",
             fg="#f8fafc",
             font=("Segoe UI", 9, "bold"),
@@ -263,7 +263,7 @@ class SelectionOverlay:
 
         aud_btn = tk.Button(
             bar,
-            text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)",
+            text=f"🔊 Audio: {AUDIO_LABELS[self._audio_source]} (A)",
             command=self._cycle_audio_source,
             bg="#1e293b",
             fg="#38bdf8",
@@ -280,7 +280,7 @@ class SelectionOverlay:
 
         tk.Button(
             bar,
-            text="● Quay Toàn Màn Hình (F)",
+            text="● Record Full Screen (F)",
             command=self._commit_record_fullscreen,
             bg="#dc2626",
             fg="#ffffff",
@@ -302,7 +302,7 @@ class SelectionOverlay:
         self._audio_source = nxt
         for btn in list(self._audio_btns):
             if btn.winfo_exists():
-                btn.configure(text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)")
+                btn.configure(text=f"🔊 Audio: {AUDIO_LABELS[self._audio_source]} (A)")
 
     def _mode_from_tk_state(self, state: int) -> CaptureMode:
         # Tk event state bitmask on Windows/X11: Shift=0x0001, Control=0x0004, Alt=0x20000 or 0x0008
@@ -525,7 +525,7 @@ class SelectionOverlay:
 
         aud_b = tk.Button(
             bar,
-            text=f"🔊 {AUDIO_LABELS[self._audio_source]} (A)",
+            text=f"🔊 Audio: {AUDIO_LABELS[self._audio_source]} (A)",
             command=self._cycle_audio_source,
             bg="#1e293b",
             fg="#38bdf8",

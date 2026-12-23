@@ -10,10 +10,10 @@ from typing import Callable
 from waler21.core.recorder import AudioSource, RecordRegion, ScreenRecorder
 
 AUDIO_LABELS: dict[AudioSource, str] = {
-    AudioSource.SYSTEM: "Trong máy (System)",
-    AudioSource.MIC: "Mic ngoài (Mic)",
-    AudioSource.BOTH: "Trong máy + Mic",
-    AudioSource.NONE: "Tắt tiếng (Mute)",
+    AudioSource.SYSTEM: "System Audio",
+    AudioSource.MIC: "Microphone",
+    AudioSource.BOTH: "System + Mic",
+    AudioSource.NONE: "Muted",
 }
 
 

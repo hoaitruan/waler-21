@@ -30,7 +30,7 @@ By default, **waler.21** automatically takes over `PrintScreen` from Windows 11 
   - **`S` or `Ctrl+S`**: **Save PNG** to `./data/captures/` + copy image to clipboard
   - **`V`**: **Record Selected Region → `.mp4`** (H.264 + AAC into `./data/recordings/`)
   - **`F`**: **Record Full Screen → `.mp4`**
-  - **`A`**: Cycle Recording Audio Source (**`Trong máy / System Loopback Only`** · **`Mic ngoài / External Mic Only`** · **`Cả hai / Both`** · **`Tắt tiếng / Mute`**)
+  - **`A`**: Cycle Recording Audio Source (**`System Audio Only`** · **`External Microphone Only`** · **`System + Mic`** · **`Muted`**)
   - **`R` / `H` / `Z`**: Draw **Red Callout Box**, **Yellow Highlighter**, or **Undo** directly on the capture
   - **`Esc` / Right-click**: Reset selection or cancel
 - **`Shift+PrintScreen`** — 1-drag **Instant Copy Screenshot Image** to clipboard

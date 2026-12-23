@@ -74,10 +74,10 @@ MODE_ORDER: list[tuple[CaptureMode, str]] = [
 ]
 
 AUDIO_ORDER: list[tuple[AudioSource, str]] = [
-    (AudioSource.SYSTEM, "Chỉ Audio Trong Máy (System Loopback)"),
-    (AudioSource.MIC, "Chỉ Audio Bên Ngoài (Microphone)"),
-    (AudioSource.BOTH, "Cả Hai (System + Microphone)"),
-    (AudioSource.NONE, "Không Thu Âm (Mute)"),
+    (AudioSource.SYSTEM, "System Audio Only (Internal Loopback)"),
+    (AudioSource.MIC, "Microphone Only (External Audio)"),
+    (AudioSource.BOTH, "Both (System + Microphone)"),
+    (AudioSource.NONE, "No Audio (Mute)"),
 ]
 
 LRESULT = ctypes.c_ssize_t

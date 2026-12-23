@@ -134,7 +134,7 @@ class SettingsWindow:
             cfg.capture_action,
         )
         rec_aud_var = add_combo(
-            "Recording Audio Source (system=trong máy, mic=bên ngoài):",
+            "Recording Audio Source (system / mic / both / none):",
             [a.value for a in AudioSource],
             cfg.record_audio_source,
         )
