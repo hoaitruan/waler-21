@@ -23,9 +23,14 @@ def _exclude_window_from_capture(win: tk.Toplevel) -> None:
         return
     try:
         win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        u32.GetParent.argtypes = [ctypes.c_void_p]
+        u32.GetParent.restype = ctypes.c_void_p
+        u32.SetWindowDisplayAffinity.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        u32.SetWindowDisplayAffinity.restype = ctypes.c_int
+        hwnd = u32.GetParent(win.winfo_id()) or win.winfo_id()
         WDA_EXCLUDEFROMCAPTURE = 0x00000011
-        ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+        u32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
     except Exception:
         pass
 

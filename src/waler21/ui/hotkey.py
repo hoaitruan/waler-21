@@ -168,13 +168,17 @@ class LocalIPCTriggerServer:
         assert self._sock is not None
         while self._running:
             try:
-                data, _ = self._sock.recvfrom(256)
+                data, addr = self._sock.recvfrom(256)
             except TimeoutError:
                 continue
             except OSError:
                 break
+            try:
+                self._sock.sendto(b"OK", addr)
+            except OSError:
+                pass
             cmd = data.decode("utf-8", errors="ignore").strip().lower()
-            if cmd:
+            if cmd and cmd != "ping":
                 self._on_command(cmd)
 
     def stop(self) -> None:
@@ -189,14 +193,20 @@ class LocalIPCTriggerServer:
 
 
 def send_ipc_trigger(data_dir: Path, command: str = "capture") -> bool:
-    """Send a sub-millisecond capture trigger to a running waler.21 background instance."""
+    """Send a sub-millisecond capture trigger and verify live ACK (auto-cleans stale port file)."""
     port_file = data_dir / "ipc_port"
     if not port_file.exists():
         return False
     try:
         port = int(port_file.read_text(encoding="utf-8").strip())
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(0.18)
             sock.sendto(command.encode("utf-8"), ("127.0.0.1", port))
-        return True
+            reply, _ = sock.recvfrom(32)
+            if reply == b"OK":
+                return True
     except (OSError, ValueError):
-        return False
+        pass
+    # Stale ipc_port from a previous reboot/terminated process: clean it up
+    port_file.unlink(missing_ok=True)
+    return False

@@ -161,10 +161,23 @@ class SelectionOverlay:
         if sys.platform == "win32":
             win.update_idletasks()
             try:
-                hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
-                HWND_TOPMOST = -1
+                u32 = ctypes.WinDLL("user32", use_last_error=True)
+                u32.GetParent.argtypes = [ctypes.c_void_p]
+                u32.GetParent.restype = ctypes.c_void_p
+                u32.SetWindowPos.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_uint,
+                ]
+                u32.SetWindowPos.restype = ctypes.c_int
+                hwnd = u32.GetParent(win.winfo_id()) or win.winfo_id()
+                HWND_TOPMOST = ctypes.c_void_p(-1)
                 SWP_SHOWWINDOW = 0x0040
-                ctypes.windll.user32.SetWindowPos(
+                u32.SetWindowPos(
                     hwnd,
                     HWND_TOPMOST,
                     bounds.left,

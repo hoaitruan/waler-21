@@ -1,4 +1,4 @@
-"""Pure Win32 System Tray Icon, Native Menu, Global Hotkeys & Low-Level PrintScreen Takeover."""
+"""Pure 64-bit-safe Win32 System Tray Icon, Native Menu, Global Hotkeys & PrintScreen Hook."""
 
 from __future__ import annotations
 
@@ -6,25 +6,24 @@ import ctypes
 import struct
 import sys
 import threading
+import time
 from ctypes import wintypes
 from typing import Callable
 
 from waler21.core.models import CaptureMode
 from waler21.core.recorder import AudioSource
 from waler21.ui.hotkey import (
-    MOD_ALT,
-    MOD_CONTROL,
     MOD_NOREPEAT,
-    MOD_SHIFT,
     VK_SNAPSHOT,
     WM_HOTKEY,
     parse_hotkey,
 )
 
 WM_DESTROY = 0x0002
-WM_COMMAND = 0x0111
 WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
 WM_LBUTTONUP = 0x0202
 WM_RBUTTONUP = 0x0205
 WM_APP = 0x8000
@@ -32,7 +31,6 @@ WM_TRAYICON = WM_APP + 1
 WM_RELOAD_HOTKEYS = WM_APP + 2
 
 NIM_ADD = 0x00000000
-NIM_MODIFY = 0x00000001
 NIM_DELETE = 0x00000002
 NIF_MESSAGE = 0x00000001
 NIF_ICON = 0x00000002
@@ -65,13 +63,6 @@ ID_OPEN_REC_FOLDER = 1013
 ID_MODE_BASE = 1100
 ID_AUDIO_BASE = 1200
 
-AUDIO_ORDER: list[tuple[AudioSource, str]] = [
-    (AudioSource.SYSTEM, "Chỉ Audio Trong Máy (System Loopback)"),
-    (AudioSource.MIC, "Chỉ Audio Bên Ngoài (Microphone)"),
-    (AudioSource.BOTH, "Cả Hai (System + Microphone)"),
-    (AudioSource.NONE, "Không Thu Âm (Mute)"),
-]
-
 MODE_ORDER: list[tuple[CaptureMode, str]] = [
     (CaptureMode.TEXT, "Text (Preserve Paragraphs)"),
     (CaptureMode.JOIN, "Join Wrapped Lines"),
@@ -82,9 +73,20 @@ MODE_ORDER: list[tuple[CaptureMode, str]] = [
     (CaptureMode.BARCODE, "QR / Barcode"),
 ]
 
+AUDIO_ORDER: list[tuple[AudioSource, str]] = [
+    (AudioSource.SYSTEM, "Chỉ Audio Trong Máy (System Loopback)"),
+    (AudioSource.MIC, "Chỉ Audio Bên Ngoài (Microphone)"),
+    (AudioSource.BOTH, "Cả Hai (System + Microphone)"),
+    (AudioSource.NONE, "Không Thu Âm (Mute)"),
+]
+
 LRESULT = ctypes.c_ssize_t
-WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+WPARAM = ctypes.c_size_t
+LPARAM = ctypes.c_ssize_t
+HANDLE_P = ctypes.c_void_p
+
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HANDLE_P, wintypes.UINT, WPARAM, LPARAM)
+HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, WPARAM, LPARAM)
 
 
 class _WNDCLASSEXW(ctypes.Structure):
@@ -94,24 +96,24 @@ class _WNDCLASSEXW(ctypes.Structure):
         ("lpfnWndProc", WNDPROC),
         ("cbClsExtra", ctypes.c_int),
         ("cbWndExtra", ctypes.c_int),
-        ("hInstance", wintypes.HINSTANCE),
-        ("hIcon", wintypes.HICON),
-        ("hCursor", wintypes.HANDLE),
-        ("hbrBackground", wintypes.HBRUSH),
+        ("hInstance", HANDLE_P),
+        ("hIcon", HANDLE_P),
+        ("hCursor", HANDLE_P),
+        ("hbrBackground", HANDLE_P),
         ("lpszMenuName", wintypes.LPCWSTR),
         ("lpszClassName", wintypes.LPCWSTR),
-        ("hIconSm", wintypes.HICON),
+        ("hIconSm", HANDLE_P),
     ]
 
 
 class _NOTIFYICONDATAW(ctypes.Structure):
     _fields_ = [
         ("cbSize", wintypes.DWORD),
-        ("hWnd", wintypes.HWND),
+        ("hWnd", HANDLE_P),
         ("uID", wintypes.UINT),
         ("uFlags", wintypes.UINT),
         ("uCallbackMessage", wintypes.UINT),
-        ("hIcon", wintypes.HICON),
+        ("hIcon", HANDLE_P),
         ("szTip", wintypes.WCHAR * 128),
     ]
 
@@ -121,8 +123,8 @@ class _ICONINFO(ctypes.Structure):
         ("fIcon", wintypes.BOOL),
         ("xHotspot", wintypes.DWORD),
         ("yHotspot", wintypes.DWORD),
-        ("hbmMask", wintypes.HBITMAP),
-        ("hbmColor", wintypes.HBITMAP),
+        ("hbmMask", HANDLE_P),
+        ("hbmColor", HANDLE_P),
     ]
 
 
@@ -136,28 +138,115 @@ class _KBDLLHOOKSTRUCT(ctypes.Structure):
     ]
 
 
-def _create_w21_hicon() -> wintypes.HICON:
-    """Render a crisp 32x32 cyan rounded badge icon in memory with zero external image files."""
-    gdi32 = ctypes.windll.gdi32
-    user32 = ctypes.windll.user32
-    size = 32
-    bmi = struct.pack("<IiiHHIIiiII", 40, size, -size, 1, 32, 0, size * size * 4, 0, 0, 0, 0)
-    bits = ctypes.c_void_p()
+def _configure_win32_signatures() -> tuple:
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = HANDLE_P
+
     gdi32.CreateDIBSection.argtypes = [
-        wintypes.HDC,
+        HANDLE_P,
         ctypes.c_char_p,
         wintypes.UINT,
         ctypes.POINTER(ctypes.c_void_p),
-        wintypes.HANDLE,
+        HANDLE_P,
         wintypes.DWORD,
     ]
-    gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+    gdi32.CreateDIBSection.restype = HANDLE_P
+    gdi32.CreateBitmap.argtypes = [ctypes.c_int, ctypes.c_int, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    gdi32.CreateBitmap.restype = HANDLE_P
+    gdi32.DeleteObject.argtypes = [HANDLE_P]
+    gdi32.DeleteObject.restype = wintypes.BOOL
+
+    user32.CreateIconIndirect.argtypes = [ctypes.POINTER(_ICONINFO)]
+    user32.CreateIconIndirect.restype = HANDLE_P
+    user32.DestroyIcon.argtypes = [HANDLE_P]
+    user32.DestroyIcon.restype = wintypes.BOOL
+
+    user32.RegisterClassExW.argtypes = [ctypes.POINTER(_WNDCLASSEXW)]
+    user32.RegisterClassExW.restype = wintypes.ATOM
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        HANDLE_P,
+        HANDLE_P,
+        HANDLE_P,
+        ctypes.c_void_p,
+    ]
+    user32.CreateWindowExW.restype = HANDLE_P
+    user32.DefWindowProcW.argtypes = [HANDLE_P, wintypes.UINT, WPARAM, LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.PostMessageW.argtypes = [HANDLE_P, wintypes.UINT, WPARAM, LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
+    user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    user32.PostQuitMessage.restype = None
+
+    user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), HANDLE_P, wintypes.UINT, wintypes.UINT]
+    user32.GetMessageW.restype = wintypes.BOOL
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.TranslateMessage.restype = wintypes.BOOL
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.restype = LRESULT
+
+    user32.RegisterHotKey.argtypes = [HANDLE_P, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user32.RegisterHotKey.restype = wintypes.BOOL
+    user32.UnregisterHotKey.argtypes = [HANDLE_P, ctypes.c_int]
+    user32.UnregisterHotKey.restype = wintypes.BOOL
+
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, HANDLE_P, wintypes.DWORD]
+    user32.SetWindowsHookExW.restype = HANDLE_P
+    user32.CallNextHookEx.argtypes = [HANDLE_P, ctypes.c_int, WPARAM, LPARAM]
+    user32.CallNextHookEx.restype = LRESULT
+    user32.UnhookWindowsHookEx.argtypes = [HANDLE_P]
+    user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user32.GetAsyncKeyState.restype = wintypes.SHORT
+
+    user32.CreatePopupMenu.argtypes = []
+    user32.CreatePopupMenu.restype = HANDLE_P
+    user32.AppendMenuW.argtypes = [HANDLE_P, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+    user32.AppendMenuW.restype = wintypes.BOOL
+    user32.TrackPopupMenu.argtypes = [
+        HANDLE_P,
+        wintypes.UINT,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        HANDLE_P,
+        ctypes.c_void_p,
+    ]
+    user32.TrackPopupMenu.restype = wintypes.UINT
+    user32.DestroyMenu.argtypes = [HANDLE_P]
+    user32.DestroyMenu.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [HANDLE_P]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(_NOTIFYICONDATAW)]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+
+    return kernel32, user32, gdi32, shell32
+
+
+def _create_w21_hicon(user32, gdi32) -> HANDLE_P:
+    """Render a crisp 32x32 cyan rounded badge icon in memory (64-bit handle safe)."""
+    size = 32
+    bmi = struct.pack("<IiiHHIIiiII", 40, size, -size, 1, 32, 0, size * size * 4, 0, 0, 0, 0)
+    bits = ctypes.c_void_p()
     hbm_color = gdi32.CreateDIBSection(None, bmi, 0, ctypes.byref(bits), None, 0)
     hbm_mask = gdi32.CreateBitmap(size, size, 1, 1, None)
 
-    # Paint rounded cyan tile + crisp white "W" glyph into 32-bit BGRA buffer
     buf = (ctypes.c_uint8 * (size * size * 4))()
-    # Simple 11x11 pixel art "W" centered in 32x32
     w_rows = [
         "##.......##",
         "##.......##",
@@ -174,7 +263,6 @@ def _create_w21_hicon() -> wintypes.HICON:
     for y in range(size):
         for x in range(size):
             idx = (y * size + x) * 4
-            # Rounded square bounds (margin 2, corner radius 6)
             in_box = 2 <= x < 30 and 2 <= y < 30
             if in_box:
                 for cx, cy in ((8, 8), (23, 8), (8, 23), (23, 23)):
@@ -183,7 +271,6 @@ def _create_w21_hicon() -> wintypes.HICON:
                             in_box = False
             if not in_box:
                 continue
-            # Sky-500 -> Sky-600 gradient
             buf[idx + 0] = 233 if y < 16 else 205  # B
             buf[idx + 1] = 165 if y < 16 else 132  # G
             buf[idx + 2] = 14 if y < 16 else 2     # R
@@ -203,11 +290,11 @@ def _create_w21_hicon() -> wintypes.HICON:
         ctypes.memmove(bits.value, buf, len(buf))
 
     ii = _ICONINFO(True, 0, 0, hbm_mask, hbm_color)
-    user32.CreateIconIndirect.argtypes = [ctypes.POINTER(_ICONINFO)]
-    user32.CreateIconIndirect.restype = wintypes.HICON
     hicon = user32.CreateIconIndirect(ctypes.byref(ii))
-    gdi32.DeleteObject(hbm_color)
-    gdi32.DeleteObject(hbm_mask)
+    if hbm_color:
+        gdi32.DeleteObject(hbm_color)
+    if hbm_mask:
+        gdi32.DeleteObject(hbm_mask)
     return hicon
 
 
@@ -230,9 +317,10 @@ class Win32TrayBridge:
         self.active_audio = active_audio
         self.is_recording = False
 
-        self._hwnd: wintypes.HWND | None = None
-        self._hicon: wintypes.HICON | None = None
-        self._hook_handle: wintypes.HANDLE | None = None
+        self._hwnd: int | None = None
+        self._hicon: int | None = None
+        self._hook_handle: int | None = None
+        self._last_snapshot_ts = 0.0
         self._registered_hk_ids: dict[int, str] = {}
         self._hotkey_spec: tuple[str, str, str, str, str, bool] = (
             "PrintScreen",
@@ -249,6 +337,7 @@ class Win32TrayBridge:
         self._thread: threading.Thread | None = None
         self._wndproc_ref: WNDPROC | None = None
         self._hookproc_ref: HOOKPROC | None = None
+        self._apis: tuple | None = None
 
     def start(
         self,
@@ -266,7 +355,7 @@ class Win32TrayBridge:
         self._ready.clear()
         self._thread = threading.Thread(target=self._win32_loop, name="waler21-win32-tray", daemon=True)
         self._thread.start()
-        self._ready.wait(timeout=3.0)
+        self._ready.wait(timeout=4.0)
         return self.active_hotkey_label, self.hotkey_warning
 
     def update_hotkeys(
@@ -280,9 +369,10 @@ class Win32TrayBridge:
         takeover_printscreen: bool,
     ) -> tuple[str, str | None]:
         self._hotkey_spec = (hotkey, image_hotkey, pin_hotkey, record_hotkey, fallback_hotkey, takeover_printscreen)
-        if sys.platform == "win32" and self._hwnd:
+        if sys.platform == "win32" and self._hwnd and self._apis:
+            user32 = self._apis[1]
             self._ready.clear()
-            ctypes.windll.user32.PostMessageW(self._hwnd, WM_RELOAD_HOTKEYS, 0, 0)
+            user32.PostMessageW(self._hwnd, WM_RELOAD_HOTKEYS, 0, 0)
             self._ready.wait(timeout=2.0)
         return self.active_hotkey_label, self.hotkey_warning
 
@@ -290,24 +380,15 @@ class Win32TrayBridge:
         self.active_mode = mode
 
     def stop(self) -> None:
-        if sys.platform == "win32" and self._hwnd:
-            ctypes.windll.user32.PostMessageW(self._hwnd, WM_DESTROY, 0, 0)
+        if sys.platform == "win32" and self._hwnd and self._apis:
+            user32 = self._apis[1]
+            user32.PostMessageW(self._hwnd, WM_DESTROY, 0, 0)
             if self._thread is not None:
                 self._thread.join(timeout=2.0)
 
     def _win32_loop(self) -> None:
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-        shell32 = ctypes.windll.shell32
-
-        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.DefWindowProcW.restype = LRESULT
-        user32.CallNextHookEx.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
-        user32.CallNextHookEx.restype = LRESULT
-        user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
-        user32.SetWindowsHookExW.restype = wintypes.HANDLE
-        user32.UnhookWindowsHookEx.argtypes = [wintypes.HANDLE]
-        user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+        kernel32, user32, gdi32, shell32 = _configure_win32_signatures()
+        self._apis = (kernel32, user32, gdi32, shell32)
 
         hinst = kernel32.GetModuleHandleW(None)
         cls_name = f"Waler21TrayWnd_{threading.get_ident()}"
@@ -316,6 +397,7 @@ class Win32TrayBridge:
             if msg == WM_HOTKEY:
                 action = self._registered_hk_ids.get(int(wparam))
                 if action:
+                    self._last_snapshot_ts = time.monotonic()
                     self._on_action(action)
                 return 0
             if msg == WM_TRAYICON:
@@ -323,14 +405,14 @@ class Win32TrayBridge:
                 if ev == WM_LBUTTONUP:
                     self._on_action("capture")
                 elif ev == WM_RBUTTONUP:
-                    self._show_popup_menu(hwnd)
+                    self._show_popup_menu(user32, hwnd)
                 return 0
             if msg == WM_RELOAD_HOTKEYS:
-                self._apply_hotkeys(hwnd)
+                self._apply_hotkeys(user32, hinst, hwnd)
                 self._ready.set()
                 return 0
             if msg == WM_DESTROY:
-                self._teardown_hotkeys(hwnd)
+                self._teardown_hotkeys(user32, hwnd)
                 nid = _NOTIFYICONDATAW(
                     cbSize=ctypes.sizeof(_NOTIFYICONDATAW),
                     hWnd=hwnd,
@@ -361,11 +443,10 @@ class Win32TrayBridge:
         )
         user32.RegisterClassExW(ctypes.byref(wc))
 
-        user32.CreateWindowExW.restype = wintypes.HWND
         hwnd = user32.CreateWindowExW(0, cls_name, "waler.21", 0, 0, 0, 0, 0, None, None, hinst, None)
         self._hwnd = hwnd
 
-        self._hicon = _create_w21_hicon()
+        self._hicon = _create_w21_hicon(user32, gdi32)
         nid = _NOTIFYICONDATAW(
             cbSize=ctypes.sizeof(_NOTIFYICONDATAW),
             hWnd=hwnd,
@@ -373,11 +454,11 @@ class Win32TrayBridge:
             uFlags=NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage=WM_TRAYICON,
             hIcon=self._hicon,
-            szTip="waler.21 — Screen Capture & Vietnamese OCR (PrintScreen)",
+            szTip="waler.21 — Screen Capture, Recorder & Vietnamese OCR (PrintScreen)",
         )
         shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
 
-        self._apply_hotkeys(hwnd)
+        self._apply_hotkeys(user32, hinst, hwnd)
         self._ready.set()
 
         msg = wintypes.MSG()
@@ -385,14 +466,13 @@ class Win32TrayBridge:
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
 
-    def _apply_hotkeys(self, hwnd: wintypes.HWND) -> None:
-        user32 = ctypes.windll.user32
-        self._teardown_hotkeys(hwnd)
+    def _apply_hotkeys(self, user32, hinst, hwnd) -> None:
+        self._teardown_hotkeys(user32, hwnd)
 
         primary, img_hk, pin_hk, rec_hk, fallback, takeover = self._hotkey_spec
         self.hotkey_warning = None
         self.active_hotkey_label = ""
-        need_ll_snapshot_hook = False
+        uses_printscreen = False
 
         bindings = [
             (1, primary, "capture"),
@@ -410,49 +490,52 @@ class Win32TrayBridge:
                 if hid == 1:
                     self.hotkey_warning = str(exc)
                 continue
+            if vk == VK_SNAPSHOT:
+                uses_printscreen = True
             ok = bool(user32.RegisterHotKey(hwnd, hid, mods | MOD_NOREPEAT, vk))
             if ok:
                 self._registered_hk_ids[hid] = action
                 if not self.active_hotkey_label:
                     self.active_hotkey_label = hk_str
-            elif vk == VK_SNAPSHOT and takeover:
-                need_ll_snapshot_hook = True
-            elif hid == 1:
+            elif hid == 1 and not takeover:
                 self.hotkey_warning = f"Could not bind '{hk_str}'; using '{fallback}'."
 
-        if need_ll_snapshot_hook:
-            self._install_snapshot_ll_hook()
-            if self._hook_handle:
-                self.active_hotkey_label = f"{primary} (PrintScreen takeover active)"
-            elif not self.active_hotkey_label:
-                self.active_hotkey_label = fallback
+        # Always attach low-level VK_SNAPSHOT hook when takeover is enabled:
+        # handles BOTH SnippingTool/OneDrive conflicts AND laptop drivers that only emit WM_KEYUP for PrtSc!
+        if takeover and uses_printscreen:
+            self._install_snapshot_ll_hook(user32, hinst)
+            if self._hook_handle and not self.active_hotkey_label:
+                self.active_hotkey_label = primary
 
-    def _install_snapshot_ll_hook(self) -> None:
-        """Intercept VK_SNAPSHOT before Explorer/SnippingTool so PrintScreen opens waler.21."""
-        user32 = ctypes.windll.user32
+    def _install_snapshot_ll_hook(self, user32, hinst) -> None:
+        """Intercept physical PrtSc (both KEYDOWN and KEYUP-only drivers) reliably."""
 
         def ll_keyboard_proc(n_code: int, wparam: int, lparam: int) -> int:
-            if n_code == HC_ACTION and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+            if n_code == HC_ACTION and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP):
                 kb = ctypes.cast(lparam, ctypes.POINTER(_KBDLLHOOKSTRUCT)).contents
                 if kb.vkCode == VK_SNAPSHOT:
-                    shift = bool(user32.GetAsyncKeyState(0x10) & 0x8000)
-                    ctrl = bool(user32.GetAsyncKeyState(0x11) & 0x8000)
+                    is_down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
+                    now = time.monotonic()
                     alt = bool(user32.GetAsyncKeyState(0x12) & 0x8000)
                     if not alt:
-                        if ctrl and not shift:
-                            self._on_action("capture_pin")
-                        elif shift and not ctrl:
-                            self._on_action("capture_image")
-                        else:
-                            self._on_action("capture")
-                        return 1  # Swallow key so Windows Snipping Tool never opens
+                        # Debounce 250ms so KEYDOWN + KEYUP (or RegisterHotKey + Hook) never double-fires
+                        if is_down or (now - self._last_snapshot_ts) > 0.28:
+                            self._last_snapshot_ts = now
+                            shift = bool(user32.GetAsyncKeyState(0x10) & 0x8000)
+                            ctrl = bool(user32.GetAsyncKeyState(0x11) & 0x8000)
+                            if ctrl and not shift:
+                                self._on_action("capture_pin")
+                            elif shift and not ctrl:
+                                self._on_action("capture_image")
+                            else:
+                                self._on_action("capture")
+                        return 1  # Swallow key so Windows Snipping Tool never steals PrtSc
             return int(user32.CallNextHookEx(self._hook_handle, n_code, wparam, lparam))
 
         self._hookproc_ref = HOOKPROC(ll_keyboard_proc)
-        self._hook_handle = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._hookproc_ref, None, 0)
+        self._hook_handle = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._hookproc_ref, hinst, 0)
 
-    def _teardown_hotkeys(self, hwnd: wintypes.HWND) -> None:
-        user32 = ctypes.windll.user32
+    def _teardown_hotkeys(self, user32, hwnd) -> None:
         for hid in list(self._registered_hk_ids):
             user32.UnregisterHotKey(hwnd, hid)
         self._registered_hk_ids.clear()
@@ -461,8 +544,7 @@ class Win32TrayBridge:
             self._hook_handle = None
             self._hookproc_ref = None
 
-    def _show_popup_menu(self, hwnd: wintypes.HWND) -> None:
-        user32 = ctypes.windll.user32
+    def _show_popup_menu(self, user32, hwnd) -> None:
         hmenu = user32.CreatePopupMenu()
         mode_menu = user32.CreatePopupMenu()
         audio_menu = user32.CreatePopupMenu()

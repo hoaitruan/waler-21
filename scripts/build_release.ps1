@@ -12,7 +12,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 
-$Version = "0.3.0"
+$Version = "0.3.1"
 $StageRoot = Join-Path $Root "$OutDir\waler.21-v$Version-portable"
 $ZipPath = Join-Path $Root "$OutDir\waler.21-v$Version-win64-portable.zip"
 
